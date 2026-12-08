@@ -309,12 +309,78 @@
       async fetchSignInMethodsForEmail() { return []; },
       onAuthStateChanged(callback) {
         let active = true;
-        const { data } = client.auth.onAuthStateChange((_event, session) => {
-          cachedUser = mapUser(session && session.user);
-          global.setTimeout(() => { if (active) callback(cachedUser); }, 0);
+        let initialized = false;
+        let lastUid = undefined;
+        let lastSessionSig = undefined;
+
+        function emit(user, force) {
+          if (!active) return;
+          const uid = user ? user.uid : null;
+          if (!force && initialized && uid === lastUid) return;
+          initialized = true;
+          lastUid = uid;
+          global.setTimeout(() => {
+            if (!active) return;
+            try {
+              const maybePromise = callback(user);
+              if (maybePromise && typeof maybePromise.catch === 'function') {
+                maybePromise.catch(err => console.error('onAuthStateChanged callback failed:', err));
+              }
+            } catch (err) {
+              console.error('onAuthStateChanged callback threw:', err);
+            }
+          }, 0);
+        }
+
+        const { data } = client.auth.onAuthStateChange((event, session) => {
+          const nextUser = mapUser(session && session.user);
+          cachedUser = nextUser;
+          // Ignore background token refreshes / metadata pings when the signed-in user has not changed;
+          // Firebase's onAuthStateChanged only fires on sign-in, sign-out, or initial hydration.
+          if (event === 'TOKEN_REFRESHED') return;
+          const nextUid = nextUser ? nextUser.uid : null;
+          const sig = nextUid ? `${nextUid}` : 'signed-out';
+          if (initialized && sig === lastSessionSig && event !== 'SIGNED_OUT') return;
+          lastSessionSig = sig;
+          emit(nextUser, false);
         });
+
+        // Safety fallback: if GoTrue's navigator.locks or initial token refresh stalls on reload,
+        // recover the stored session or move past the splash screen so the app never hangs.
+        const fallbackTimer = global.setTimeout(async () => {
+          if (!active || initialized) return;
+          try {
+            const raceSession = await Promise.race([
+              client.auth.getSession(),
+              new Promise((_, reject) => global.setTimeout(() => reject(new Error('getSession timeout')), 3500))
+            ]);
+            if (!active || initialized) return;
+            const user = mapUser(raceSession && raceSession.data && raceSession.data.session && raceSession.data.session.user);
+            cachedUser = user;
+            lastSessionSig = user ? `${user.uid}` : 'signed-out';
+            emit(user, true);
+          } catch (_) {
+            if (!active || initialized) return;
+            // Try reading cached session directly from localStorage before giving up to signed-out
+            try {
+              const storageKey = client.storageKey || ('sb-' + new URL(client.supabaseUrl.trim()).hostname.split('.')[0] + '-auth-token');
+              const raw = global.localStorage && global.localStorage.getItem(storageKey);
+              const parsed = raw ? JSON.parse(raw) : null;
+              const storedUser = mapUser(parsed && parsed.user);
+              if (storedUser && storedUser.uid) {
+                cachedUser = storedUser;
+                lastSessionSig = `${storedUser.uid}`;
+                emit(storedUser, true);
+                return;
+              }
+            } catch (_e) {}
+            emit(null, true);
+          }
+        }, 4500);
+
         return () => {
           active = false;
+          global.clearTimeout(fallbackTimer);
           try { data.subscription.unsubscribe(); } catch (_) {}
         };
       }
@@ -538,6 +604,17 @@
       return new QuerySnapshot(docs, docs.map(doc => ({ type: 'added', doc })));
     }
 
+    const pathWriteChains = new Map();
+    function enqueuePathWrite(path, fn) {
+      const prev = pathWriteChains.get(path) || Promise.resolve();
+      const next = prev.catch(() => {}).then(fn);
+      pathWriteChains.set(path, next);
+      next.finally(() => {
+        if (pathWriteChains.get(path) === next) pathWriteChains.delete(path);
+      });
+      return next;
+    }
+
     async function writeInsert(ref, data) {
       const row = {
         path: ref.path,
@@ -549,25 +626,27 @@
       if (error) throw mapAuthError(error, 'database');
     }
 
-    async function writeSet(ref, input, merge) {
-      for (let attempt = 0; attempt < 6; attempt += 1) {
-        const row = await readStoredDocument(ref.path);
-        const newData = applySet(row && row.data ? row.data : {}, input || {}, merge && !!row);
-        if (!row) {
-          try {
-            await writeInsert(ref, newData);
-            return;
-          } catch (error) {
-            if (error && (error.code === '23505' || /duplicate key|already exists/i.test(error.message || ''))) continue;
-            throw error;
+    function writeSet(ref, input, merge) {
+      return enqueuePathWrite(ref.path, async () => {
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          const row = await readStoredDocument(ref.path);
+          const newData = applySet(row && row.data ? row.data : {}, input || {}, merge && !!row);
+          if (!row) {
+            try {
+              await writeInsert(ref, newData);
+              return;
+            } catch (error) {
+              if (error && (error.code === '23505' || /duplicate key|already exists/i.test(error.message || ''))) continue;
+              throw error;
+            }
           }
+          const ok = await writeVersionedData(ref.path, row.updated_at, newData);
+          if (ok) return;
         }
-        const ok = await writeVersionedData(ref.path, row.updated_at, newData);
-        if (ok) return;
-      }
-      const conflict = new Error('Document changed repeatedly while saving. Please retry.');
-      conflict.code = TX_CONFLICT;
-      throw conflict;
+        const conflict = new Error('Document changed repeatedly while saving. Please retry.');
+        conflict.code = TX_CONFLICT;
+        throw conflict;
+      });
     }
 
     async function writeVersionedData(path, expectedVersion, data) {
@@ -580,16 +659,18 @@
       return updated === true;
     }
 
-    async function applyUpdateWithRetry(ref, patch) {
-      for (let attempt = 0; attempt < 6; attempt += 1) {
-        const row = await readStoredDocument(ref.path);
-        if (!row) throw new Error('No document to update: ' + ref.path);
-        const data = applyUpdate(row.data || {}, patch || {});
-        if (await writeVersionedData(ref.path, row.updated_at, data)) return;
-      }
-      const conflict = new Error('Document changed repeatedly while updating. Please retry.');
-      conflict.code = TX_CONFLICT;
-      throw conflict;
+    function applyUpdateWithRetry(ref, patch) {
+      return enqueuePathWrite(ref.path, async () => {
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          const row = await readStoredDocument(ref.path);
+          if (!row) throw new Error('No document to update: ' + ref.path);
+          const data = applyUpdate(row.data || {}, patch || {});
+          if (await writeVersionedData(ref.path, row.updated_at, data)) return;
+        }
+        const conflict = new Error('Document changed repeatedly while updating. Please retry.');
+        conflict.code = TX_CONFLICT;
+        throw conflict;
+      });
     }
 
     function subscribeConfig(collectionPath, docId, table) {
