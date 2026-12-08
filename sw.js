@@ -1,105 +1,165 @@
 // Avenix Messenger Service Worker
-// Updated for better cache invalidation on GitHub Pages / deployments
+// Fixed: never intercept or cache Supabase Auth/REST/Realtime or Cloudinary API requests
 
-const CACHE_NAME = 'avenix-cache-v2026087'; // ← CHANGE THIS VERSION ON EVERY DEPLOY (or use build date)
+const CACHE_NAME = 'avenix-cache-v20261208';
 const OFFLINE_URL = 'index.html';
 
+const STATIC_DESTINATIONS = new Set(['style', 'script', 'image', 'font', 'manifest']);
+
+function shouldBypassServiceWorker(request, url) {
+  // Never intercept non-GET/HEAD requests
+  if (request.method !== 'GET') return true;
+
+  // Never intercept non-HTTP(S) schemes (e.g. chrome-extension://, blob:, data:)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
+
+  const host = url.hostname.toLowerCase();
+
+  // Never intercept Supabase API / Auth / Storage / Realtime or Cloudinary uploads
+  if (
+    host.endsWith('.supabase.co') ||
+    host.endsWith('.supabase.in') ||
+    host.includes('cloudinary.com') ||
+    url.pathname.startsWith('/auth/v1/') ||
+    url.pathname.startsWith('/rest/v1/') ||
+    url.pathname.startsWith('/realtime/v1/') ||
+    url.pathname.startsWith('/storage/v1/') ||
+    url.pathname.startsWith('/functions/v1/') ||
+    url.pathname.startsWith('/cdn-cgi/')
+  ) {
+    return true;
+  }
+
+  // Never intercept requests carrying Authorization / apikey headers
+  if (request.headers.has('authorization') || request.headers.has('apikey')) {
+    return true;
+  }
+
+  // For cross-origin requests, only cache known static CDNs (fonts / jsdelivr)
+  if (url.origin !== self.location.origin) {
+    const allowedCdn =
+      host === 'cdn.jsdelivr.net' ||
+      host === 'fonts.googleapis.com' ||
+      host === 'fonts.gstatic.com';
+    if (!allowedCdn) return true;
+  }
+
+  return false;
+}
+
+function fetchWithTimeout(request, timeoutMs) {
+  if (!timeoutMs || typeof AbortController === 'undefined') return fetch(request);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 self.addEventListener('install', (event) => {
-  console.log('[SW] Install');
-  // Immediately activate new SW
   self.skipWaiting();
-  
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      // Pre-cache the shell (optional)
       return cache.addAll([
-        '/',
-        '/index.html',
-        // Add other static assets here if you have separate files
+        './',
+        './index.html',
+        './supabase-compat.js'
       ]).catch(() => {});
     })
   );
 });
 
 self.addEventListener('activate', (event) => {
-  console.log('[SW] Activate');
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames
           .filter((name) => name !== CACHE_NAME)
-          .map((name) => {
-            console.log('[SW] Deleting old cache:', name);
-            return caches.delete(name);
-          })
+          .map((name) => caches.delete(name))
       );
-    }).then(() => {
-      // Take control of all clients immediately
-      return self.clients.claim();
-    })
+    }).then(() => self.clients.claim())
   );
 });
 
-// Fetch strategy: Network-first for HTML (always get latest), cache-first for everything else
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  const url = new URL(request.url);
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch (_) {
+    return;
+  }
 
-  // Skip non-GET requests
-  if (request.method !== 'GET') return;
+  if (shouldBypassServiceWorker(request, url)) {
+    return;
+  }
 
-  // For the main document (index.html) → always try network first (bust cache)
-  if (request.mode === 'navigate' || 
-      (request.destination === 'document' && url.pathname.endsWith('index.html') || url.pathname === '/')) {
-    
+  const isHtmlNavigation =
+    request.mode === 'navigate' ||
+    request.destination === 'document' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('/index.html');
+
+  // Network-first (with fast fallback timeout) for HTML & local JS bridge so updates apply immediately
+  if (isHtmlNavigation || (url.origin === self.location.origin && url.pathname.endsWith('supabase-compat.js'))) {
     event.respondWith(
-      fetch(request)
+      fetchWithTimeout(request, 6000)
         .then((response) => {
-          // Cache a copy of the fresh response
-          const responseToCache = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, responseToCache));
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
           return response;
         })
         .catch(() => {
-          // Offline fallback
-          return caches.match(request).then((cached) => cached || caches.match(OFFLINE_URL));
+          return caches.match(request).then((cached) => {
+            if (cached) return cached;
+            if (isHtmlNavigation) return caches.match(OFFLINE_URL) || caches.match('./index.html');
+            return Response.error();
+          });
         })
     );
     return;
   }
 
-  // For all other assets (fonts, images, etc.) → cache-first with network fallback
-  event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(request).then((networkResponse) => {
-        // Only cache successful responses
-        if (networkResponse && networkResponse.status === 200) {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(request, responseToCache);
-          });
-        }
-        return networkResponse;
-      }).catch(() => caches.match(request));
-    })
-  );
+  // Stale-while-revalidate for static assets (fonts, icons, SDK script)
+  if (STATIC_DESTINATIONS.has(request.destination) || url.origin !== self.location.origin) {
+    event.respondWith(
+      caches.match(request).then((cachedResponse) => {
+        const networkPromise = fetch(request)
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              const copy = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+            }
+            return networkResponse;
+          })
+          .catch(() => cachedResponse || Response.error());
+
+        return cachedResponse || networkPromise;
+      })
+    );
+  }
 });
 
-// Listen for messages from the page (e.g. "SKIP_WAITING")
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
 });
 
-// Optional: Notify clients when a new SW is waiting
-self.addEventListener('install', () => {
-  self.clients.matchAll({ type: 'window' }).then((clients) => {
-    clients.forEach((client) => {
-      client.postMessage({ type: 'SW_UPDATED' });
-    });
-  });
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const payload = (event.notification && event.notification.data) || {};
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.postMessage({ type: 'AVENIX_NOTIFICATION_CLICK', data: payload });
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(payload.url || './');
+      }
+    })
+  );
 });
