@@ -14010,15 +14010,21 @@ html[data-theme="glass"] .sidebar-drawer .drawer-profile{
 <script>
   // Add these two values from Supabase Dashboard -> Project Settings -> API.
   // Only the publishable/anon key belongs in a browser; never paste a secret/service_role key here.
-  const SUPABASE_URL = ' https://lcqtemwidygaoyghmjvz.supabase.co';
-  const SUPABASE_PUBLISHABLE_OR_ANON_KEY = 'sb_publishable_QMoM_SynVRSWETG1KqpxVA_QmKGudS7';
+  const SUPABASE_URL = 'https://lcqtemwidygaoyghmjvz.supabase.co'.trim();
+  const SUPABASE_PUBLISHABLE_OR_ANON_KEY = 'sb_publishable_QMoM_SynVRSWETG1KqpxVA_QmKGudS7'.trim();
   const SUPABASE_CONFIGURED = !/YOUR_PROJECT_ID|YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY/.test(SUPABASE_URL + SUPABASE_PUBLISHABLE_OR_ANON_KEY);
   if (!SUPABASE_CONFIGURED) console.warn('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_OR_ANON_KEY in this HTML before signing in.');
   if (!window.supabase || !window.createSupabaseCompat) {
+    const fallbackLoader = document.getElementById('loading-screen');
+    if (fallbackLoader) fallbackLoader.classList.add('hidden');
+    const fallbackAuth = document.getElementById('auth-screen');
+    if (fallbackAuth) fallbackAuth.classList.remove('hidden');
+    const fallbackErr = document.getElementById('auth-error');
+    if (fallbackErr) fallbackErr.textContent = 'Connection scripts could not load. Please check your internet or reload.';
     throw new Error('Supabase JS could not load. Check your internet connection and the CDN script.');
   }
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_OR_ANON_KEY, {
-    auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+    auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true, lockAcquireTimeout: 4000 }
   });
   const __supabaseCompat = window.createSupabaseCompat(supabaseClient, { configured: SUPABASE_CONFIGURED });
   const auth = __supabaseCompat.auth;
@@ -14280,24 +14286,17 @@ async function handleSmartRegister(email, password) {
     }
     const cred = await auth.createUserWithEmailAndPassword(email, password);
     if (!cred.session) {
+      window.__avenixPendingRegistration = null;
       setAuthMode('login', email);
       setAuthError('If this is a new account, check your email to confirm it. If you already registered, use Sign in.');
       if (authPasswordInput) authPasswordInput.value = '';
       return;
     }
-    await db.collection('users').doc(cred.user.uid).set({
-      uid: cred.user.uid,
-      username,
-      username_lower: usernameLower,
-      email,
-      email_lower: email.toLowerCase(),
-      createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
-      online: true,
-      lastSeen: supabaseCompat.firestore.FieldValue.serverTimestamp(),
-      photoURL: null
-    }, { merge: true });
+    // Keep __avenixPendingRegistration alive briefly so onAuthStateChanged can use it
+    // without racing a duplicate profile write here.
     if (smartAuthForm) smartAuthForm.reset();
   } catch (err) {
+    window.__avenixPendingRegistration = null;
     if (err && err.code === 'auth/email-already-in-use') {
       setAuthMode('login', email);
       if (authPasswordInput) authPasswordInput.value = '';
@@ -14307,7 +14306,6 @@ async function handleSmartRegister(email, password) {
       setAuthError(friendlyError(err));
     }
   } finally {
-    window.__avenixPendingRegistration = null;
     setAuthBusy(false, authFlowMode === 'login' ? 'Sign In' : 'Create Account');
   }
 }
@@ -16254,56 +16252,156 @@ releaseAppOwnerRole = async function() {
 /* ===== AUTH STATE ===== */
 /* clear owner cache on auth change */
 window._origClearCache = clearAppOwnerCache;
+
+function withStartupTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => window.setTimeout(() => reject(new Error((label || 'Operation') + ' timed out')), ms))
+  ]);
+}
+
+function getFallbackUserProfile(user) {
+  const saved = (typeof getSavedAccounts === 'function' ? getSavedAccounts() : []).find(a => a && a.uid === user.uid);
+  const pending = window.__avenixPendingRegistration;
+  const pendingMatches = pending && String(user.email || '').toLowerCase() === String(pending.email || '').toLowerCase();
+  const authMetadata = user.user_metadata || {};
+  const username = pendingMatches
+    ? pending.username
+    : (authMetadata.username || (saved && saved.username) || String(user.email || 'User').split('@')[0]);
+  const usernameLower = pendingMatches
+    ? pending.username_lower
+    : (authMetadata.username_lower || username.toLowerCase());
+  return {
+    uid: user.uid,
+    username,
+    username_lower: usernameLower,
+    email: user.email || (saved && saved.email) || '',
+    email_lower: String(user.email || (saved && saved.email) || '').toLowerCase(),
+    photoURL: (saved && saved.photoURL) || null,
+    online: true
+  };
+}
+
+let authTransitionSeq = 0;
 auth.onAuthStateChanged(async user => {
+  const seq = ++authTransitionSeq;
   cleanupListeners();
   if (user) {
     currentUser = user;
     refreshPublishedVersion();
-    updateUserOnlineStatus(true);
-    const ref = db.collection('users').doc(user.uid);
-    const snap = await ref.get();
-    if (!snap.exists) {
-      const pending = window.__avenixPendingRegistration;
-      const pendingMatches = pending && String(user.email || '').toLowerCase() === String(pending.email || '').toLowerCase();
-      const authMetadata = user.user_metadata || {};
-      const username = pendingMatches ? pending.username : (authMetadata.username || String(user.email || '').split('@')[0]);
-      const usernameLower = pendingMatches ? pending.username_lower : (authMetadata.username_lower || username.toLowerCase());
-      await ref.set({
-        uid: user.uid, username, username_lower: usernameLower,
-        email: user.email, email_lower: String(user.email || '').toLowerCase(),
-        createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
-        online: true, lastSeen: supabaseCompat.firestore.FieldValue.serverTimestamp(), photoURL: null
-      });
-    } else {
-      await ref.update({ online: true, lastSeen: supabaseCompat.firestore.FieldValue.serverTimestamp() });
-    }
-    currentUserData = (await ref.get()).data();
-    if (currentUserData && currentUserData.banned) {
-      alert("حساب کاربری شما توسط مدیر سیستم مسدود (بن) شده است و امکان استفاده از پیام‌رسان را ندارید.");
-      await auth.signOut();
-      return;
-    }
-    const deviceResult = await registerCurrentDevice(ref);
-    currentUserData = (await ref.get()).data();
-    // Owner access is checked against Supabase app_roles; the browser cannot self-assign it.
-    try {
-      await bootstrapPrimaryOwner();
-      currentUserData = (await ref.get()).data();
-      const ownerRoleRefresh = await supabaseClient.from('app_roles').select('role')
-        .eq('user_id', user.uid).eq('role', 'owner').maybeSingle();
-      if (!ownerRoleRefresh.error && currentUserData) currentUserData.isAppOwner = !!ownerRoleRefresh.data;
-    } catch (ownerErr) {
-      console.warn('Owner bootstrap skipped:', ownerErr);
-    }
-    renderMe();
+    const fallbackProfile = getFallbackUserProfile(user);
+    currentUserData = Object.assign({}, fallbackProfile);
+
+    // Render cached/fallback identity and open the app immediately on reload or sign-up
+    // so slow network round-trips never trap the user on #loading-screen.
+    try { renderMe(); } catch (_) {}
     showApp();
-    listenToChatsList();
-    startSystemNotificationListeners();
-    listenToAvenixNotifications();
-    startAppBroadcastListeners();
-    checkAvenixWelcome();
-    avenixNotifyLogin();
-    startDeviceWatcher();
+
+    const ref = db.collection('users').doc(user.uid);
+    let deviceResult = { isNew: false, info: null };
+
+    // Sync profile, device info, and owner role in the background with safe error/timeout handling
+    (async () => {
+      try {
+        const snap = await withStartupTimeout(ref.get(), 8000, 'Profile fetch');
+        if (seq !== authTransitionSeq || !currentUser || currentUser.uid !== user.uid) return;
+
+        const deviceId = getCurrentDeviceId();
+        const deviceInfo = getCurrentDeviceSnapshot();
+
+        if (!snap.exists) {
+          deviceInfo.firstSeen = supabaseCompat.firestore.FieldValue.serverTimestamp();
+          const newProfile = {
+            uid: user.uid,
+            username: fallbackProfile.username,
+            username_lower: fallbackProfile.username_lower,
+            email: user.email,
+            email_lower: String(user.email || '').toLowerCase(),
+            createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
+            online: true,
+            lastSeen: supabaseCompat.firestore.FieldValue.serverTimestamp(),
+            photoURL: null,
+            connectedDevices: { [deviceId]: deviceInfo }
+          };
+          await withStartupTimeout(ref.set(newProfile, { merge: true }), 8000, 'Profile create');
+          window.__avenixPendingRegistration = null;
+          currentUserData = Object.assign({}, fallbackProfile, {
+            photoURL: null,
+            online: true,
+            connectedDevices: { [deviceId]: deviceInfo }
+          });
+        } else {
+          const existingData = snap.data() || {};
+          if (existingData.banned) {
+            alert("حساب کاربری شما توسط مدیر سیستم مسدود (بن) شده است و امکان استفاده از پیام‌رسان را ندارید.");
+            await auth.signOut();
+            return;
+          }
+          const priorDevices = existingData.connectedDevices || {};
+          const existingDevice = priorDevices[deviceId];
+          const hadOtherDevices = Object.keys(priorDevices).length > 0;
+          if (!existingDevice) deviceInfo.firstSeen = supabaseCompat.firestore.FieldValue.serverTimestamp();
+          else if (existingDevice.firstSeen) deviceInfo.firstSeen = existingDevice.firstSeen;
+
+          deviceResult = { isNew: !existingDevice && hadOtherDevices, info: deviceInfo };
+          currentUserData = Object.assign({}, fallbackProfile, existingData, {
+            online: true,
+            connectedDevices: Object.assign({}, priorDevices, { [deviceId]: deviceInfo })
+          });
+
+          // Single atomic update instead of 3 competing updates
+          ref.update({
+            online: true,
+            lastSeen: supabaseCompat.firestore.FieldValue.serverTimestamp(),
+            [`connectedDevices.${deviceId}`]: deviceInfo
+          }).catch(err => console.warn('Presence/device sync skipped:', err));
+        }
+
+        if (seq !== authTransitionSeq || !currentUser || currentUser.uid !== user.uid) return;
+        try { renderMe(); } catch (_) {}
+
+        // Owner access check (single query, non-blocking)
+        try {
+          await withStartupTimeout(bootstrapPrimaryOwner(), 5000, 'Owner role check');
+          if (seq === authTransitionSeq && currentUser && currentUser.uid === user.uid) {
+            try { renderMe(); } catch (_) {}
+          }
+        } catch (ownerErr) {
+          console.warn('Owner bootstrap skipped:', ownerErr);
+        }
+
+        if (seq !== authTransitionSeq || !currentUser || currentUser.uid !== user.uid) return;
+        startDeviceWatcher();
+        if (deviceResult && deviceResult.isNew) {
+          handleNewDeviceLoginAlert(deviceResult.info);
+          avenixNotifyNewDevice(deviceResult.info);
+        }
+      } catch (syncErr) {
+        console.warn('Background profile sync warning:', syncErr);
+        if (seq === authTransitionSeq && currentUser && currentUser.uid === user.uid) {
+          try { startDeviceWatcher(); } catch (_) {}
+        }
+      }
+    })();
+
+    // Start realtime listeners immediately in parallel with profile sync
+    try { listenToChatsList(); } catch (e) { console.warn('listenToChatsList failed:', e); }
+    try { startSystemNotificationListeners(); } catch (e) { console.warn('startSystemNotificationListeners failed:', e); }
+    try { listenToAvenixNotifications(); } catch (e) { console.warn('listenToAvenixNotifications failed:', e); }
+    try { startAppBroadcastListeners(); } catch (e) { console.warn('startAppBroadcastListeners failed:', e); }
+    Promise.resolve().then(() => checkAvenixWelcome()).catch(() => {});
+
+    // Avoid spamming a new login notification on every single page refresh of the same browser tab session
+    try {
+      const loginNotifKey = 'avenixSessionNotified_' + user.uid;
+      if (sessionStorage.getItem(loginNotifKey) !== '1') {
+        sessionStorage.setItem(loginNotifKey, '1');
+        avenixNotifyLogin().catch(() => {});
+      }
+    } catch (_) {
+      avenixNotifyLogin().catch(() => {});
+    }
+
     // Bind global lifecycle handlers once; re-login should not stack duplicate listeners.
     if (!window.__avenixBeforeUnloadBound) {
       window.__avenixBeforeUnloadBound = true;
@@ -16313,10 +16411,6 @@ auth.onAuthStateChanged(async user => {
     if (!window.__avenixHashChangeBound) {
       window.__avenixHashChangeBound = true;
       window.addEventListener('hashchange', handleInviteHash);
-    }
-    if (deviceResult && deviceResult.isNew) {
-      handleNewDeviceLoginAlert(deviceResult.info);
-      avenixNotifyNewDevice(deviceResult.info);
     }
     initSelfDestructSweep();
   } else {
@@ -24402,11 +24496,11 @@ async function updateUserOnlineStatus(isOnline) {
    helper below only uses visualViewport.height for a real open keyboard. */
 
 /* ===== PWA: register real service worker for offline caching & faster loads ===== */
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(err => {
-      console.warn('Service worker registration failed:', err);
-    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then(reg => { try { reg.update(); } catch (_) {} })
+      .catch(err => { console.warn('Service worker registration failed:', err); });
   });
 }
 
@@ -28215,5 +28309,27 @@ document.addEventListener('visibilitychange', () => {
 })();
 </script>
 
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65567a5bb0513c9',t:'MTc5NjQ5ODM5MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65567a5bb0513c9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>
+/* Ultimate anti-hang watchdog: if CDN scripts are slow/blocked or auth bootstrap
+   stalls for any unexpected reason, never leave the user trapped on #loading-screen. */
+(function(){
+  window.setTimeout(function(){
+    var loader = document.getElementById('loading-screen');
+    if (!loader || loader.classList.contains('hidden')) return;
+    var app = document.getElementById('app');
+    var auth = document.getElementById('auth-screen');
+    var lock = document.getElementById('app-lock-screen');
+    var anyScreenVisible =
+      (app && !app.classList.contains('hidden')) ||
+      (auth && !auth.classList.contains('hidden')) ||
+      (lock && !lock.classList.contains('hidden'));
+    loader.classList.add('hidden');
+    loader.classList.remove('is-leaving');
+    if (!anyScreenVisible && auth) {
+      auth.classList.remove('hidden');
+    }
+  }, 6000);
+})();
+</script>
+</body>
 </html>
