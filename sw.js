@@ -98,8 +98,12 @@ self.addEventListener('fetch', (event) => {
     url.pathname === '/' ||
     url.pathname.endsWith('/index.html');
 
-  // Network-first (with fast fallback timeout) for HTML & local JS bridge so updates apply immediately
-  if (isHtmlNavigation || (url.origin === self.location.origin && url.pathname.endsWith('supabase-compat.js'))) {
+  // Network-first (with fast fallback timeout) for HTML, manifest.json & local JS bridge so updates apply immediately
+  const isLocalCoreFile =
+    url.origin === self.location.origin &&
+    (url.pathname.endsWith('supabase-compat.js') || url.pathname.endsWith('manifest.json'));
+
+  if (isHtmlNavigation || isLocalCoreFile) {
     event.respondWith(
       fetchWithTimeout(request, 6000)
         .then((response) => {
