@@ -2419,6 +2419,8 @@ html,body{
 #request-banner .request-decline:hover{background:rgba(255,255,255,.14);}
 .user-row.is-request .user-row-sub{color:#E8A53A;font-weight:700;}
 html[data-theme="light"] .user-row.is-request .user-row-sub{color:#B87512;}
+.user-row.is-declined .user-row-sub{color:var(--text-muted);font-weight:600;opacity:.75;}
+.user-row.is-declined .user-row-name{opacity:.8;}
 .settings-switch-row{cursor:default;}
 .settings-switch-row:hover{background:transparent;}
 /* ===== SETTINGS HUB REDESIGN ===== */
@@ -2454,6 +2456,8 @@ html[data-theme="light"] .user-row.is-request .user-row-sub{color:#B87512;}
 .settings-nav-row:hover .settings-nav-arrow{opacity:1;color:var(--primary);transform:translateX(2px);}
 .settings-nav-action{display:inline-flex;align-items:center;flex-shrink:0;font-size:11px;font-weight:800;color:var(--primary-light);background:rgba(37,99,235,.14);border:1px solid rgba(37,99,235,.3);border-radius:999px;padding:6px 12px;white-space:nowrap;transition:background .15s ease;}
 .settings-nav-row:hover .settings-nav-action{background:rgba(37,99,235,.22);}
+.settings-nav-action.danger{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.35);color:#f87171;}
+.settings-nav-row:hover .settings-nav-action.danger{background:rgba(239,68,68,.24);}
 /* ===== SETTINGS V2 — rebuilt panel: gradient header + icon tiles ===== */
 .settings-v2-hero{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px;margin-bottom:16px;border-radius:20px;background:linear-gradient(120deg,rgba(37,99,235,.18),rgba(124,58,237,.16) 55%,rgba(255,255,255,.03));border:1px solid rgba(99,102,241,.28);overflow:hidden;}
 .settings-v2-hero:after{content:"";position:absolute;width:190px;height:190px;right:-56px;top:-92px;border-radius:50%;background:radial-gradient(circle,rgba(129,140,248,.32),transparent 70%);pointer-events:none;}
@@ -17462,11 +17466,15 @@ function listenToChatsList() {
         const pinned = !!(chat.pinnedBy && chat.pinnedBy[currentUser.uid]);
         const draftPreview = draftPreviewText(chatId);
         const reqIncoming = chat.reqState === 'pending' && chat.reqBy && chat.reqBy !== currentUser.uid;
+        const reqDeclined = chat.reqState === 'declined' && chat.reqBy && chat.reqBy !== currentUser.uid;
         const previewText = reqIncoming
           ? ('Message request: ' + (chat.lastMessage || 'Tap to review'))
-          : (draftPreview || chat.lastMessage || '');
-        row = buildUserRow(partner, previewText, true, formatListTime(chat.lastMessageAt), false, null, unread, pinned, isChatLocked(chatId), !!draftPreview && !reqIncoming);
+          : reqDeclined
+            ? ('Request declined: ' + (chat.lastMessage || 'Tap to reopen'))
+            : (draftPreview || chat.lastMessage || '');
+        row = buildUserRow(partner, previewText, true, formatListTime(chat.lastMessageAt), false, null, unread, pinned, isChatLocked(chatId), !!draftPreview && !reqIncoming && !reqDeclined);
         if (reqIncoming) row.classList.add('is-request');
+        if (reqDeclined) row.classList.add('is-declined');
         row.dataset.chatId = chatId;
         if (chatId === activeChatId && !chatRowOutlineDismissed) row.classList.add('active');
         addRowContextMenu(row, chatId, item.type, item);
@@ -17752,7 +17760,6 @@ function updateMessageRequestUI(d) {
       declineBtn.disabled = true;
       try {
         const patch = { reqState: 'declined' };
-        patch[`deletedBy.${currentUser.uid}`] = true;
         await db.collection('chats').doc(activeChatId).update(patch);
         showToast('Message request declined');
         banner.style.display = 'none';
@@ -17765,6 +17772,22 @@ function updateMessageRequestUI(d) {
   if (st === 'declined' && mine) {
     banner.style.display = 'flex';
     banner.innerHTML = icon + '<span class="request-banner-copy"><strong>' + esc('Request declined') + '</strong><span>' + esc(partnerName + ' declined your message request. Send a message to ask again.') + '</span></span>';
+    restoreForm();
+    return;
+  }
+  if (st === 'declined' && !mine) {
+    banner.style.display = 'flex';
+    banner.innerHTML = icon + '<span class="request-banner-copy"><strong>' + esc('You declined this message request') + '</strong><span>' + esc('Send a message or restore the chat to start talking again.') + '</span></span>' + '<span class="request-banner-actions"><button type="button" class="request-accept">Restore chat</button></span>';
+    const restoreBtn = banner.querySelector('.request-accept');
+    if (restoreBtn) restoreBtn.addEventListener('click', async () => {
+      restoreBtn.disabled = true;
+      try {
+        const patch = { reqState: 'accepted' };
+        patch[`deletedBy.${currentUser.uid}`] = false;
+        await db.collection('chats').doc(activeChatId).update(patch);
+        showToast('Chat restored — you can message again');
+      } catch (err) { showToast('Could not restore chat: ' + friendlyError(err)); restoreBtn.disabled = false; }
+    });
     restoreForm();
     return;
   }
@@ -23616,13 +23639,16 @@ function profileFieldIcon(name) {
     bio: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
     link: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
     dob: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
-    phone: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`
+    phone: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+    email: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>`,
   };
   return icons[name] || icons.bio;
 }
 function renderProfileViewSection(container, userData) {
   container.innerHTML = '';
   const rows = [];
+  const shownEmail = profileEmailFor(currentUser && currentUser.uid, userData);
+  if (shownEmail) rows.push({ icon: 'email', html: `<a href="mailto:${escapeHtml(shownEmail)}">${escapeHtml(shownEmail)}</a>` });
   if (userData.bio) rows.push({ icon: 'bio', html: escapeHtml(userData.bio).replace(/\n/g, '<br>') });
   if (userData.dob) rows.push({ icon: 'dob', html: escapeHtml(formatDOBDisplay(userData.dob)) });
   if (userData.phone) rows.push({ icon: 'phone', html: escapeHtml(userData.phone) });
@@ -24281,14 +24307,23 @@ function profileEmailFor(viewerUid, userDoc) {
 function computeMessageRequestAction(chatData, partnerDoc, myUid) {
   // Pure decision used by every send path: let the message through,
   // hold it as a message request, or accept a pending request?
+  const chat = chatData || {};
+  // A declined request is decided by WHO sends next: the original requester
+  // asks again, while the person who declined restores the chat by replying.
+  if (chat.reqState === 'declined') {
+    if (chat.reqBy === myUid) {
+      if (partnerDoc && partnerDoc.requireMsgRequest && !(Array.isArray(partnerDoc.contacts) && partnerDoc.contacts.indexOf(myUid) !== -1)) return { proceed: true, setPending: true };
+      return { proceed: true, markAccepted: true };
+    }
+    return { proceed: true, markAccepted: true };
+  }
   if (!partnerDoc || !partnerDoc.requireMsgRequest) return { proceed: true };
   if (Array.isArray(partnerDoc.contacts) && partnerDoc.contacts.indexOf(myUid) !== -1) return { proceed: true };
-  const chat = chatData || {};
   if (chat.reqState === 'pending') {
     if (chat.reqBy === myUid) return { proceed: false, reason: 'waiting' };
     return { proceed: true, markAccepted: true };
   }
-  if (chat.reqState === 'declined' || !chat.lastMessage) return { proceed: true, setPending: true };
+  if (!chat.lastMessage) return { proceed: true, setPending: true };
   return { proceed: true };
 }
 async function addMyContact(uid) {
@@ -28547,7 +28582,7 @@ function showSettingsHub(options = {}) {
   overlay.id = 'active-modal'; overlay.className = 'modal-overlay settings-overlay';
   const hub = document.createElement('section');
   hub.className = 'settings-hub'; hub.setAttribute('role','dialog'); hub.setAttribute('aria-modal','true'); hub.setAttribute('aria-label','Settings');
-  hub.innerHTML = `<header class="settings-hub-header"><span class="settings-hub-mark">${settingsHubIcon('sliders',20)}</span><div class="settings-hub-heading"><strong>Settings</strong><small>Appearance, privacy and app preferences</small></div><button type="button" class="settings-panel-close" id="settings-hub-close" title="Close settings" aria-label="Close settings">${settingsHubIcon('close',20)}</button></header><div class="settings-hub-main"><aside class="settings-hub-sidebar"><button type="button" class="settings-sidebar-profile" id="settings-sidebar-profile"><span class="settings-sidebar-avatar" id="settings-sidebar-avatar"></span><span class="settings-sidebar-user"><strong id="settings-sidebar-name">Your profile</strong><span>View and edit profile</span></span><span class="settings-sidebar-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></span></button><div class="settings-sidebar-label">Preferences</div><nav class="settings-hub-nav" aria-label="Settings sections"></nav><div class="settings-sidebar-footer"><b>Avenix Messenger</b><span>${AVENIX_MESSENGER_VERSION} · ${AVENIX_BUILD_LABEL}</span></div></aside><main class="settings-hub-content" tabindex="-1"></main></div>`;
+  hub.innerHTML = `<header class="settings-hub-header"><span class="settings-hub-mark">${settingsV2Icon('gearSpark',20)}</span><div class="settings-hub-heading"><strong>Settings</strong><small>Appearance, privacy and app preferences</small></div><button type="button" class="settings-panel-close" id="settings-hub-close" title="Close settings" aria-label="Close settings">${settingsHubIcon('close',20)}</button></header><div class="settings-hub-main"><aside class="settings-hub-sidebar"><button type="button" class="settings-sidebar-profile" id="settings-sidebar-profile"><span class="settings-sidebar-avatar" id="settings-sidebar-avatar"></span><span class="settings-sidebar-user"><strong id="settings-sidebar-name">Your profile</strong><span>View and edit profile</span></span><span class="settings-sidebar-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></span></button><div class="settings-sidebar-label">Preferences</div><nav class="settings-hub-nav" aria-label="Settings sections"></nav><div class="settings-sidebar-footer"><b>Avenix Messenger</b><span>${AVENIX_MESSENGER_VERSION} · ${AVENIX_BUILD_LABEL}</span></div></aside><main class="settings-hub-content" tabindex="-1"></main></div>`;
   overlay.appendChild(hub); document.getElementById('modal-container').appendChild(overlay);
   const sidebarAvatar = hub.querySelector('#settings-sidebar-avatar');
   const sidebarName = hub.querySelector('#settings-sidebar-name');
@@ -28557,26 +28592,97 @@ function showSettingsHub(options = {}) {
   hub.querySelector('#settings-sidebar-profile').addEventListener('click', () => settingsOpenNext(showMyProfile));
   const nav = hub.querySelector('.settings-hub-nav'); const content = hub.querySelector('.settings-hub-content');
   const sections = [
-    { id:'customize', label:'Appearance', icon:'palette' },
-    { id:'settings', label:'General', icon:'sliders' },
-    { id:'advanced', label:'Advanced', icon:'wrench' },
-    { id:'about', label:'About', icon:'info' }
+    { id:'settings', label:'General', icon:'grid' },
+    { id:'customize', label:'Appearance', icon:'roller' },
+    { id:'advanced', label:'Advanced', icon:'tool' },
+    { id:'about', label:'About', icon:'infoDot' }
   ];
   // This tab is intentionally created only for the registered messenger owner.
-  if (hasMessengerOwnerAccess()) sections.splice(2, 0, { id:'owner', label:'Owner panel', icon:'crown' });
+  if (hasMessengerOwnerAccess()) sections.splice(3, 0, { id:'owner', label:'Owner panel', icon:'crownNew' });
   function navButton(section) {
-    const button=document.createElement('button'); button.type='button'; button.dataset.view=section.id; button.innerHTML=settingsHubIcon(section.icon,17)+`<span>${section.label}</span>`; button.addEventListener('click',()=>activate(section.id)); nav.appendChild(button);
+    const button=document.createElement('button'); button.type='button'; button.dataset.view=section.id; button.innerHTML=settingsV2Icon(section.icon,17)+`<span>${section.label}</span>`; button.addEventListener('click',()=>activate(section.id)); nav.appendChild(button);
   }
   sections.forEach(navButton);
-  function heading(title, description) {
-    const head=document.createElement('div'); head.className='settings-view-head';
-    const copy=document.createElement('div');
-    const h=document.createElement('div'); h.className='settings-view-title'; h.textContent=title;
-    const p=document.createElement('div'); p.className='settings-view-description'; p.textContent=description;
-    copy.append(h,p);
-    const status=document.createElement('span'); status.className='settings-view-status'; status.textContent='Saved on this device';
-    head.append(copy,status); content.appendChild(head);
+  // Render the active tab into content with a v2 hero heading.
+  function heading(title, description, iconName) {
+    const hero = document.createElement("div");
+    hero.className = "settings-v2-hero";
+    hero.innerHTML = `<div class="settings-v2-hero-copy"><div class="settings-v2-hero-title">${escapeHtml(title)}</div><div class="settings-v2-hero-sub">${escapeHtml(description)}</div><span class="settings-view-status">Saved on this device</span></div><span class="settings-v2-hero-orb" aria-hidden="true">${settingsV2Icon(iconName || "gearSpark", 30)}</span>`;
+    content.appendChild(hero);
   }
+
+    // Section card + navigation row helpers (local to this view).
+    const groupCard = (title, icon, tone) => {
+      const card = document.createElement('section');
+      card.className = 'settings-group-card';
+      const head = document.createElement('div');
+      head.className = 'settings-group-head';
+      const hi = document.createElement('span');
+      hi.className = 'settings-group-head-icon';
+      hi.dataset.tone = tone || 'blue';
+      hi.innerHTML = settingsHubIcon(icon, 15);
+      const ht = document.createElement('strong');
+      ht.textContent = title;
+      head.append(hi, ht);
+      const body = document.createElement('div');
+      body.className = 'settings-group-body';
+      card.append(head, body);
+      content.appendChild(card);
+      return body;
+    };
+    const navRow = (body, icon, tone, title, detail, handler, actionLabel, danger = false) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'settings-nav-row';
+      const ico = document.createElement('span');
+      ico.className = 'settings-nav-icon';
+      ico.dataset.tone = tone || 'blue';
+      ico.innerHTML = settingsHubIcon(icon, 17);
+      const copy = document.createElement('span');
+      copy.className = 'settings-nav-copy';
+      const t = document.createElement('strong'); t.textContent = title;
+      const d = document.createElement('span'); d.textContent = detail;
+      copy.append(t, d);
+      const arrow = document.createElement('span');
+      if (actionLabel) {
+        arrow.className = 'settings-nav-action' + (danger ? ' danger' : '');
+        arrow.textContent = actionLabel;
+      } else {
+        arrow.className = 'settings-nav-arrow';
+        arrow.innerHTML = settingsHubIcon('chevronRight', 15);
+      }
+      row.append(ico, copy, arrow);
+      row.addEventListener('click', handler);
+      body.appendChild(row);
+      return row;
+    };
+    const switchRow = (body, icon, tone, title, detail, getChecked, onChange) => {
+      const row = document.createElement('div');
+      row.className = 'settings-nav-row settings-switch-row';
+      const ico = document.createElement('span');
+      ico.className = 'settings-nav-icon';
+      ico.dataset.tone = tone || 'violet';
+      ico.innerHTML = settingsHubIcon(icon, 17);
+      const copy = document.createElement('span');
+      copy.className = 'settings-nav-copy';
+      const t = document.createElement('strong'); t.textContent = title;
+      const d = document.createElement('span'); d.textContent = detail;
+      copy.append(t, d);
+      const label = document.createElement('label');
+      label.className = 'privacy-switch';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !!getChecked();
+      cb.setAttribute('aria-label', title);
+      cb.addEventListener('change', () => onChange(cb.checked, cb));
+      const track = document.createElement('span');
+      track.className = 'privacy-switch-track';
+      track.setAttribute('aria-hidden', 'true');
+      label.append(cb, track);
+      row.append(ico, copy, label);
+      body.appendChild(row);
+      return row;
+    };
   let rowGroup = null;
   function label(text) { const el=document.createElement('div'); el.className='settings-section-label'; el.textContent=text; content.appendChild(el); rowGroup=null; }
   function addRow(icon, title, detail, actionLabel, action, danger=false, tone='') {
@@ -28588,7 +28694,7 @@ function showSettingsHub(options = {}) {
     rowGroup.appendChild(row);
   }
   function renderCustomize() {
-    heading('Appearance', 'Make Avenix feel like yours. Theme, text size and wallpaper are applied instantly across the app.');
+    heading('Appearance', 'Make Avenix feel like yours. Theme, text size and wallpaper are applied instantly across the app.', 'roller');
     const activeTheme = getTheme();
 
     // A real-time preview uses the same CSS variables as the live chat UI.
@@ -28670,11 +28776,7 @@ function showSettingsHub(options = {}) {
     content.appendChild(actions);
   }
   function renderSettings() {
-    // ===== Settings, rebuilt: gradient header → profile hero → quick tiles → sections =====
-    const hero = document.createElement('div');
-    hero.className = 'settings-v2-hero';
-    hero.innerHTML = '<div class="settings-v2-hero-copy"><div class="settings-v2-hero-title">Settings</div><div class="settings-v2-hero-sub">Appearance, privacy and app preferences</div><span class="settings-view-status">Saved on this device</span></div><span class="settings-v2-hero-orb" aria-hidden="true">' + settingsV2Icon('gearSpark', 30) + '</span>';
-    content.appendChild(hero);
+    heading('Settings', 'Appearance, privacy and app preferences', 'gearSpark');
 
     // Profile hero — quick access to the full profile editor.
     const profCard = document.createElement('button');
@@ -28727,78 +28829,6 @@ function showSettingsHub(options = {}) {
     bigTile('serverStack', 'blue', 'Data & storage', 'Drafts, local backup and interface maintenance.', () => activate('advanced'));
     content.appendChild(tiles);
 
-    // Section card + navigation row helpers (local to this view).
-    const groupCard = (title, icon, tone) => {
-      const card = document.createElement('section');
-      card.className = 'settings-group-card';
-      const head = document.createElement('div');
-      head.className = 'settings-group-head';
-      const hi = document.createElement('span');
-      hi.className = 'settings-group-head-icon';
-      hi.dataset.tone = tone || 'blue';
-      hi.innerHTML = settingsHubIcon(icon, 15);
-      const ht = document.createElement('strong');
-      ht.textContent = title;
-      head.append(hi, ht);
-      const body = document.createElement('div');
-      body.className = 'settings-group-body';
-      card.append(head, body);
-      content.appendChild(card);
-      return body;
-    };
-    const navRow = (body, icon, tone, title, detail, handler, actionLabel) => {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'settings-nav-row';
-      const ico = document.createElement('span');
-      ico.className = 'settings-nav-icon';
-      ico.dataset.tone = tone || 'blue';
-      ico.innerHTML = settingsHubIcon(icon, 17);
-      const copy = document.createElement('span');
-      copy.className = 'settings-nav-copy';
-      const t = document.createElement('strong'); t.textContent = title;
-      const d = document.createElement('span'); d.textContent = detail;
-      copy.append(t, d);
-      const arrow = document.createElement('span');
-      if (actionLabel) {
-        arrow.className = 'settings-nav-action';
-        arrow.textContent = actionLabel;
-      } else {
-        arrow.className = 'settings-nav-arrow';
-        arrow.innerHTML = settingsHubIcon('chevronRight', 15);
-      }
-      row.append(ico, copy, arrow);
-      row.addEventListener('click', handler);
-      body.appendChild(row);
-      return row;
-    };
-    const switchRow = (body, icon, tone, title, detail, getChecked, onChange) => {
-      const row = document.createElement('div');
-      row.className = 'settings-nav-row settings-switch-row';
-      const ico = document.createElement('span');
-      ico.className = 'settings-nav-icon';
-      ico.dataset.tone = tone || 'violet';
-      ico.innerHTML = settingsHubIcon(icon, 17);
-      const copy = document.createElement('span');
-      copy.className = 'settings-nav-copy';
-      const t = document.createElement('strong'); t.textContent = title;
-      const d = document.createElement('span'); d.textContent = detail;
-      copy.append(t, d);
-      const label = document.createElement('label');
-      label.className = 'privacy-switch';
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = !!getChecked();
-      cb.setAttribute('aria-label', title);
-      cb.addEventListener('change', () => onChange(cb.checked, cb));
-      const track = document.createElement('span');
-      track.className = 'privacy-switch-track';
-      track.setAttribute('aria-hidden', 'true');
-      label.append(cb, track);
-      row.append(ico, copy, label);
-      body.appendChild(row);
-      return row;
-    };
 
     const accBody = groupCard('Account', 'user', 'blue');
     navRow(accBody, 'user', 'blue', 'My profile', 'Update your photo, bio and personal details.', () => settingsOpenNext(showMyProfile));
@@ -28842,16 +28872,8 @@ function showSettingsHub(options = {}) {
   }
 
   function renderOwner() {
-    heading('Owner panel', 'A dedicated workspace for messenger-wide moderation and ownership controls.');
-    const hero = document.createElement('section');
-    hero.className = 'owner-panel-hero';
-    hero.innerHTML = `<div class="owner-panel-kicker">${settingsHubIcon('crown',13)} Messenger owner</div><h3>System administration</h3><p>Use these controls to moderate users and channels across the messenger. Changes take effect immediately.</p><div class="owner-panel-meta"><span class="owner-panel-dot"></span><span>Signed in as <strong class="owner-panel-name">Owner</strong></span></div>`;
-    const heroName = hero.querySelector('.owner-panel-name');
-    heroName.textContent = (currentUserData && currentUserData.username) || 'Owner';
-    content.appendChild(hero);
-    getAppOwnerInfo(true).then(info => {
-      if (info && info.uid === (currentUser && currentUser.uid)) heroName.textContent = info.username || heroName.textContent;
-    }).catch(() => {});
+    heading('Owner panel', 'A dedicated workspace for messenger-wide moderation and ownership controls.', 'crownNew');
+
 
     label('Moderation tools');
     const actions = document.createElement('div');
@@ -28911,21 +28933,22 @@ function showSettingsHub(options = {}) {
     danger.append(icon, copy, release); content.appendChild(danger);
   }
   function renderAdvanced() {
-    heading('Advanced', 'Manage local data, backups and interface maintenance for this device.');
-    label('Local data');
-    addRow('article','Article drafts', `${settingsArticleDraftCount()} draft${settingsArticleDraftCount() === 1 ? '' : 's'} saved locally on this device.`, 'Clear', clearSettingsArticleDrafts, true, 'violet');
-    addRow('download','Export settings','Download a JSON backup of your appearance and compose preferences.', 'Export', exportSettingsBackup, false, 'blue');
-    addRow('image','Downloaded media','Photos and videos you already opened are shown instantly instead of a download button.', 'Clear', () => {
+    heading('Advanced', 'Manage local data, backups and interface maintenance for this device.', 'serverStack');
+    const dataBody = groupCard('Local data', 'database', 'blue');
+    navRow(dataBody, 'article', 'violet', 'Article drafts', `${settingsArticleDraftCount()} draft${settingsArticleDraftCount() === 1 ? '' : 's'} saved locally on this device.`, clearSettingsArticleDrafts, 'Clear', true);
+    navRow(dataBody, 'download', 'blue', 'Export settings', 'Download a JSON backup of your appearance and compose preferences.', exportSettingsBackup, 'Export');
+    navRow(dataBody, 'image', 'green', 'Downloaded media', 'Photos and videos you already opened are shown instantly instead of a download button.', () => {
       if (!confirm('Forget which photos and videos were already downloaded on this device?')) return;
       forgetAllDownloadedMedia();
       showToast('Downloaded media list cleared');
-    }, true, 'green');
-    label('Interface maintenance');
-    addRow('refresh','Check for updates', `You are using ${AVENIX_MESSENGER_VERSION}.`, 'Check', ()=>showToast('You are using the latest available build.'), false, 'blue');
-    addRow('trash','Reset interface settings','Resets local theme, wallpaper, font size and compose preferences.', 'Reset', resetLocalInterfaceSettings, true, 'rose');
+    }, 'Clear', true);
+    const upkeepBody = groupCard('Interface maintenance', 'wrench', 'amber');
+    navRow(upkeepBody, 'refresh', 'blue', 'Check for updates', `You are using ${AVENIX_MESSENGER_VERSION}.`, () => showToast('You are using the latest available build.'), 'Check');
+    navRow(upkeepBody, 'trash', 'violet', 'Reset interface settings', 'Resets local theme, wallpaper, font size and compose preferences.', resetLocalInterfaceSettings, 'Reset', true);
   }
+
   function renderAbout() {
-    heading('About', 'Product, version and platform information for Avenix Messenger.');
+    heading('About', 'Product, version and platform information for Avenix Messenger.', 'infoDot');
     const card=document.createElement('div'); card.className='settings-about-card'; card.innerHTML=`<div class="settings-about-brand"><span class="settings-about-brand-mark">${settingsHubIcon('message',22)}</span><h3>Avenix Messenger</h3></div><p>Private conversations, rich articles and modern collaboration tools in one streamlined workspace.</p><div class="settings-about-meta"><div class="settings-meta-chip">Version<b>${AVENIX_MESSENGER_VERSION}</b></div><div class="settings-meta-chip">Build<b>${AVENIX_BUILD_LABEL}</b></div><div class="settings-meta-chip">Article composer<b>Enabled</b></div><div class="settings-meta-chip">Offline support<b>${'serviceWorker' in navigator ? 'Available' : 'Browser limited'}</b></div></div>`; content.appendChild(card);
     const appliedRelease = readAppliedReleaseFor(currentUser && currentUser.uid);
     if (appliedRelease && appliedRelease.changelog) {
@@ -28935,7 +28958,8 @@ function showSettingsHub(options = {}) {
       notes.textContent = appliedRelease.changelog;
       content.appendChild(notes);
     }
-    label('Status'); addRow('refresh','Release channel','You are on the beta release channel with the latest interface features.','Check updates',()=>showToast('Version check complete — no update required.'), false, 'blue');
+    const statusBody = groupCard('Status', 'info', 'green');
+    navRow(statusBody, 'refresh', 'blue', 'Release channel', 'You are on the beta release channel with the latest interface features.', () => showToast('Version check complete — no update required.'), 'Check updates');
   }
   function activate(view) {
     nav.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.view===view)); content.replaceChildren();
@@ -28944,7 +28968,7 @@ function showSettingsHub(options = {}) {
   }
   hub.querySelector('#settings-hub-close').addEventListener('click',settingsHubClose);
   overlay.addEventListener('click',event=>{ if(event.target===overlay) settingsHubClose(); });
-  activate(options.initialView || 'customize');
+  activate(options.initialView || 'settings');
 }
 
 // ==================== SIDEBAR DRAWER (hamburger beside the search box) ====================
@@ -29979,5 +30003,5 @@ document.addEventListener('visibilitychange', () => {
   }, 6000);
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67fb4fdeb9f643d',t:'MTc5Njk0MTk2MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67fb4fdeb9f643d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67fe32c2b45e688',t:'MTc5Njk0Mzg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67fe32c2b45e688',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
