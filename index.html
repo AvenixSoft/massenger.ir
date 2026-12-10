@@ -2404,6 +2404,8 @@ html,body{
 .my-profile-modal .privacy-row:first-child{border-top:0;padding-top:4px;}
 .my-profile-modal .privacy-row-icon{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--blue-glow);color:var(--primary-light);}
 .my-profile-modal .privacy-copy{flex:1;min-width:0;}
+.my-profile-modal .profile-privacy-card{margin-top:18px;}
+.my-profile-modal .profile-privacy-card .profile-section-head{margin-bottom:6px;}
 .profile-contact-btn.is-active{background:rgba(34,197,94,.14);color:#22c55e;border:1px solid rgba(34,197,94,.4);}
 /* ===== MESSAGE REQUESTS ===== */
 #request-banner .request-banner-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;text-align:left;}
@@ -2452,6 +2454,30 @@ html[data-theme="light"] .user-row.is-request .user-row-sub{color:#B87512;}
 .settings-nav-row:hover .settings-nav-arrow{opacity:1;color:var(--primary);transform:translateX(2px);}
 .settings-nav-action{display:inline-flex;align-items:center;flex-shrink:0;font-size:11px;font-weight:800;color:var(--primary-light);background:rgba(37,99,235,.14);border:1px solid rgba(37,99,235,.3);border-radius:999px;padding:6px 12px;white-space:nowrap;transition:background .15s ease;}
 .settings-nav-row:hover .settings-nav-action{background:rgba(37,99,235,.22);}
+/* ===== SETTINGS V2 — rebuilt panel: gradient header + icon tiles ===== */
+.settings-v2-hero{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px;margin-bottom:16px;border-radius:20px;background:linear-gradient(120deg,rgba(37,99,235,.18),rgba(124,58,237,.16) 55%,rgba(255,255,255,.03));border:1px solid rgba(99,102,241,.28);overflow:hidden;}
+.settings-v2-hero:after{content:"";position:absolute;width:190px;height:190px;right:-56px;top:-92px;border-radius:50%;background:radial-gradient(circle,rgba(129,140,248,.32),transparent 70%);pointer-events:none;}
+.settings-v2-hero-copy{position:relative;z-index:1;min-width:0;}
+.settings-v2-hero-title{font-size:24px;font-weight:900;letter-spacing:-.6px;color:var(--text-primary);}
+.settings-v2-hero-sub{margin-top:4px;font-size:12.5px;color:var(--text-muted);}
+.settings-v2-hero .settings-view-status{margin-top:10px;display:inline-flex;}
+.settings-v2-hero-orb{position:relative;z-index:1;width:58px;height:58px;border-radius:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:linear-gradient(135deg,#3B82F6,#7C3AED);color:#fff;box-shadow:0 10px 26px rgba(79,70,232,.35);}
+.settings-v2-hero-orb svg{width:30px;height:30px;}
+.settings-v2-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-bottom:16px;}
+.settings-v2-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:15px 34px 14px 15px;border:1px solid var(--border);border-radius:18px;background:var(--surface);color:var(--text-primary);font:inherit;text-align:left;cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;}
+.settings-v2-tile:hover{transform:translateY(-2px);border-color:rgba(99,102,241,.4);box-shadow:0 10px 24px rgba(0,0,0,.12);}
+.settings-v2-tile-orb{width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,#3B82F6,#6366F1);box-shadow:0 6px 16px rgba(59,130,246,.3);}
+.settings-v2-tile[data-tone="violet"] .settings-v2-tile-orb{background:linear-gradient(135deg,#8B5CF6,#6D28D9);box-shadow:0 6px 16px rgba(139,92,246,.3);}
+.settings-v2-tile[data-tone="green"] .settings-v2-tile-orb{background:linear-gradient(135deg,#34D399,#059669);box-shadow:0 6px 16px rgba(16,185,129,.3);}
+.settings-v2-tile[data-tone="amber"] .settings-v2-tile-orb{background:linear-gradient(135deg,#FBBF24,#D97706);box-shadow:0 6px 16px rgba(245,158,11,.3);}
+.settings-v2-tile-orb svg{width:22px;height:22px;}
+.settings-v2-tile-copy{display:flex;flex-direction:column;gap:3px;min-width:0;}
+.settings-v2-tile-copy strong{font-size:13.5px;font-weight:800;letter-spacing:-.1px;}
+.settings-v2-tile-desc{font-size:11px;line-height:1.45;color:var(--text-muted);}
+.settings-v2-tile-arrow{position:absolute;right:13px;top:15px;display:flex;color:var(--text-muted);opacity:.55;}
+html[data-theme="light"] .settings-v2-hero{background:linear-gradient(120deg,rgba(37,99,235,.12),rgba(124,58,237,.10) 55%,rgba(255,255,255,.6));border-color:rgba(79,70,232,.22);}
+html[data-theme="light"] .settings-v2-tile{background:#fff;}
+@media (max-width:480px){.settings-v2-hero{padding:17px 16px;gap:10px;}.settings-v2-hero-orb{width:50px;height:50px;border-radius:16px;}.settings-v2-hero-orb svg{width:26px;height:26px;}.settings-v2-tiles{gap:9px;}.settings-v2-tile{padding:13px 30px 12px 13px;}}
 html[data-theme="light"] .settings-nav-icon[data-tone="violet"],html[data-theme="light"] .settings-group-head-icon[data-tone="violet"]{color:#7C3AED;}
 html[data-theme="light"] .settings-nav-icon[data-tone="green"],html[data-theme="light"] .settings-group-head-icon[data-tone="green"]{color:#15945B;}
 html[data-theme="light"] .settings-nav-icon[data-tone="amber"],html[data-theme="light"] .settings-group-head-icon[data-tone="amber"]{color:#B87512;}
@@ -24519,8 +24545,9 @@ function showMyProfile() {
   }
   addPrivacyRow('hideEmail', 'Hide my email', 'When hidden, nobody else can see your email address.', 'message');
   addPrivacyRow('hidePhoto', 'Hide my photo', 'When hidden, nobody else can see your profile photo.', 'eye');
-  // Privacy sits directly under the profile hero, before the long details form.
-  fieldsWrap.insertBefore(privacySection, fieldsWrap.firstChild);
+  // Privacy sits at the bottom of the profile, with a clear gap above it.
+  privacySection.classList.add('profile-privacy-card');
+  fieldsWrap.appendChild(privacySection);
 
     // ===== SINGLE OWNER LOGIC - Only visible to the actual owner =====
   // Check if current user is the owner - only show this section to them
@@ -27776,6 +27803,22 @@ function settingsHubIcon(name, size = 18) {
   };
   return icons[name] || icons.settings;
 }
+function settingsV2Icon(name, size = 22) {
+  const a = `width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"`;
+  const icons = {
+    // Header orb: the app gear with a sparkle accent.
+    gearSpark: `<svg ${a}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.65 1.65 0 0 0 15.1 19.4a1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.15.48.23.98.23 1.5s-.08 1.02-.23 1.5z"/><path d="M20.4 2.6l.55 1.45 1.45.55-1.45.55-.55 1.45-.55-1.45-1.45-.55 1.45-.55z" fill="currentColor" stroke="none"/></svg>`,
+    // Paint roller — appearance.
+    roller: `<svg ${a}><rect x="3" y="4.5" width="13" height="6.5" rx="2.5"/><path d="M16 7.75h2.5A1.5 1.5 0 0 1 20 9.25v0A1.5 1.5 0 0 1 18.5 10.75H15.5"/><path d="M12.5 11v3.5"/><rect x="9.75" y="14.5" width="5.5" height="6.5" rx="1.8"/></svg>`,
+    // Shield with a person — privacy & security.
+    shieldUser: `<svg ${a}><path d="M12 21.5s7.5-3.2 7.5-9.5V5.4L12 2.5 4.5 5.4V12c0 6.3 7.5 9.5 7.5 9.5z"/><circle cx="12" cy="10" r="2.1"/><path d="M8.4 16a4.2 4.2 0 0 1 7.2 0"/></svg>`,
+    // Two people — contacts.
+    usersPair: `<svg ${a}><circle cx="9" cy="7.8" r="3.3"/><path d="M2.8 19.5a6.2 6.2 0 0 1 12.4 0"/><path d="M16.2 5.2a3.3 3.3 0 0 1 0 5.2"/><path d="M17.4 13.7a6.2 6.2 0 0 1 3.8 5.8"/></svg>`,
+    // Server stack — data & storage.
+    serverStack: `<svg ${a}><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/><path d="M11.5 7.5h5M11.5 16.5h5"/></svg>`
+  };
+  return icons[name] || icons.gearSpark;
+}
 function settingsHubClose() {
   closeModal();
   if (window.innerWidth <= 768) {
@@ -28627,7 +28670,11 @@ function showSettingsHub(options = {}) {
     content.appendChild(actions);
   }
   function renderSettings() {
-    heading('Settings', 'Appearance, privacy and app preferences.');
+    // ===== Settings, rebuilt: gradient header → profile hero → quick tiles → sections =====
+    const hero = document.createElement('div');
+    hero.className = 'settings-v2-hero';
+    hero.innerHTML = '<div class="settings-v2-hero-copy"><div class="settings-v2-hero-title">Settings</div><div class="settings-v2-hero-sub">Appearance, privacy and app preferences</div><span class="settings-view-status">Saved on this device</span></div><span class="settings-v2-hero-orb" aria-hidden="true">' + settingsV2Icon('gearSpark', 30) + '</span>';
+    content.appendChild(hero);
 
     // Profile hero — quick access to the full profile editor.
     const profCard = document.createElement('button');
@@ -28650,6 +28697,35 @@ function showSettingsHub(options = {}) {
     profCard.append(profAv, profCopy, profEdit);
     profCard.addEventListener('click', () => settingsOpenNext(showMyProfile));
     content.appendChild(profCard);
+
+    // Quick tiles — the four big destinations, a brand-new tile model.
+    const tiles = document.createElement('div');
+    tiles.className = 'settings-v2-tiles';
+    const bigTile = (icon, tone, title, desc, handler) => {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'settings-v2-tile';
+      tile.dataset.tone = tone;
+      const orb = document.createElement('span');
+      orb.className = 'settings-v2-tile-orb';
+      orb.innerHTML = settingsV2Icon(icon, 22);
+      const copy = document.createElement('span');
+      copy.className = 'settings-v2-tile-copy';
+      const t = document.createElement('strong'); t.textContent = title;
+      const d = document.createElement('span'); d.className = 'settings-v2-tile-desc'; d.textContent = desc;
+      copy.append(t, d);
+      const arrow = document.createElement('span');
+      arrow.className = 'settings-v2-tile-arrow';
+      arrow.innerHTML = settingsHubIcon('chevronRight', 14);
+      tile.append(orb, copy, arrow);
+      tile.addEventListener('click', handler);
+      tiles.appendChild(tile);
+    };
+    bigTile('roller', 'violet', 'Appearance', 'Theme, wallpaper and message text size.', () => activate('customize'));
+    bigTile('shieldUser', 'green', 'Privacy & security', 'Last seen & online, app lock and security options.', () => settingsOpenNext(showAppearanceSettings));
+    bigTile('usersPair', 'amber', 'Contacts', 'Manage who stays on your contacts list.', () => settingsOpenNext(showContactsModal));
+    bigTile('serverStack', 'blue', 'Data & storage', 'Drafts, local backup and interface maintenance.', () => activate('advanced'));
+    content.appendChild(tiles);
 
     // Section card + navigation row helpers (local to this view).
     const groupCard = (title, icon, tone) => {
@@ -28729,26 +28805,6 @@ function showSettingsHub(options = {}) {
     navRow(accBody, 'devices', 'green', 'Connected devices', 'Review active sessions and sign out of devices.', () => settingsOpenNext(showConnectedDevices));
     navRow(accBody, 'shield', 'amber', 'Login report', 'Report an unexpected or suspicious sign-in.', () => settingsOpenNext(showReportSuspiciousLoginModal));
 
-    const apptBody = groupCard('Appearance', 'palette', 'violet');
-    navRow(apptBody, 'palette', 'violet', 'Theme, wallpaper & text size', 'Dark or light theme, chat wallpaper and message font.', () => activate('customize'));
-
-    const privBody = groupCard('Privacy', 'lock', 'green');
-    navRow(privBody, 'lock', 'green', 'Privacy & app lock', 'Last seen & online, app lock and who can see you.', () => settingsOpenNext(showAppearanceSettings));
-    switchRow(privBody, 'message', 'amber', 'Message requests', 'People send a request first; you accept before they can message you.', () => !!(currentUserData && currentUserData.requireMsgRequest), async (next, cb) => {
-      cb.disabled = true;
-      try {
-        await db.collection('users').doc(currentUser.uid).update({ requireMsgRequest: next });
-        if (currentUserData) currentUserData.requireMsgRequest = next;
-        showToast(next ? 'Message requests enabled — strangers must be approved first' : 'Message requests disabled — anyone can message you');
-      } catch (err) {
-        cb.checked = !cb.checked;
-        showToast('Could not save setting: ' + friendlyError(err));
-      } finally {
-        cb.disabled = false;
-      }
-    });
-    navRow(privBody, 'user', 'blue', 'Contacts', 'Manage who stays on your contacts list.', () => settingsOpenNext(showContactsModal));
-
     const notifBody = groupCard('Notifications', 'bell', 'amber');
     const notificationStatus = getSystemNotificationStatus();
     const notificationAction = notificationStatus.state === 'on' ? 'Turn off' : notificationStatus.state === 'blocked' ? 'Blocked' : 'Turn on';
@@ -28769,9 +28825,22 @@ function showSettingsHub(options = {}) {
       }, mentionsOnlyNotifications() ? 'Notify all' : 'Mentions only');
     }
 
-    const appBody = groupCard('App preferences', 'sliders', 'blue');
-    navRow(appBody, 'database', 'blue', 'Data & advanced tools', 'Drafts, local backup and interface maintenance.', () => activate('advanced'));
+    const msgBody = groupCard('Messaging', 'message', 'violet');
+    switchRow(msgBody, 'key', 'amber', 'Message requests', 'People send a request first; you accept before they can message you.', () => !!(currentUserData && currentUserData.requireMsgRequest), async (next, cb) => {
+      cb.disabled = true;
+      try {
+        await db.collection('users').doc(currentUser.uid).update({ requireMsgRequest: next });
+        if (currentUserData) currentUserData.requireMsgRequest = next;
+        showToast(next ? 'Message requests enabled — strangers must be approved first' : 'Message requests disabled — anyone can message you');
+      } catch (err) {
+        cb.checked = !cb.checked;
+        showToast('Could not save setting: ' + friendlyError(err));
+      } finally {
+        cb.disabled = false;
+      }
+    });
   }
+
   function renderOwner() {
     heading('Owner panel', 'A dedicated workspace for messenger-wide moderation and ownership controls.');
     const hero = document.createElement('section');
@@ -29910,5 +29979,5 @@ document.addEventListener('visibilitychange', () => {
   }, 6000);
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67f9e36daf963ff',t:'MTc5Njk0MTAyOA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67f9e36daf963ff',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67fb4fdeb9f643d',t:'MTc5Njk0MTk2MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67fb4fdeb9f643d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
