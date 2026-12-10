@@ -739,6 +739,7 @@ html,body{
   display:block;font-size:12.5px;color:var(--text-secondary);white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.35;
 }
+.user-row-sub.draft{color:var(--error);font-weight:700;}
 .group-badge{
   background:rgba(37,99,235,0.08);color:var(--primary-light);
   font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;
@@ -13486,6 +13487,12 @@ html[data-theme="glass"] .sidebar-drawer .drawer-profile{
   -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate));
   backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
+/* Draft previews must win over the normal/unread preview colours in every
+   theme, including the light theme's most specific sidebar rules. */
+#app .sidebar .user-row-sub.draft,
+html[data-theme] #app .sidebar .user-row-sub.draft{
+  color:var(--error,#ef4444);font-weight:700;
+}
 </style>
 </head>
 <body>
@@ -16440,6 +16447,7 @@ function cleanupListeners() {
   if (unsubGroupTyping) { unsubGroupTyping(); unsubGroupTyping = null; }
   if (unsubPinnedMsg) { unsubPinnedMsg(); unsubPinnedMsg = null; }
   if (unsubChatDoc) { unsubChatDoc(); unsubChatDoc = null; }
+  chatListRenderFn = null;
   // The downloaded-media list is per account, so drop the in-memory copy.
   mediaSeenCache = null; mediaSeenCacheKey = '';
   if (typeof resetMessagesScrollState === 'function') resetMessagesScrollState();
@@ -16554,7 +16562,7 @@ function setAvatarContent(el, username, photoURL, kind = 'user') {
 }
 
 /* ===== BUILD USER ROW ===== */
-function buildUserRow(u, subText, showDot, timeText, isGroup, badgeLabel, unreadCount, isPinned, isLocked) {
+function buildUserRow(u, subText, showDot, timeText, isGroup, badgeLabel, unreadCount, isPinned, isLocked, isDraft) {
   const row = document.createElement('div');
   row.className = 'user-row' + (isPinned ? ' pinned-row' : '') + (isLocked ? ' locked-row' : '') + (isGroup ? (badgeLabel === 'Channel' ? ' is-channel' : ' is-group') : ' is-direct');
   row.setAttribute('tabindex', '0');
@@ -16645,6 +16653,8 @@ function buildUserRow(u, subText, showDot, timeText, isGroup, badgeLabel, unread
   sub.className = 'user-row-sub';
   // Bold sub text if unread
   if (unreadCount && unreadCount > 0) sub.classList.add('unread');
+  // Telegram-style unsent draft ("Draft: ..." in red)
+  if (isDraft) sub.classList.add('draft');
   sub.textContent = subText || '';
   body.appendChild(top);
   body.appendChild(sub);
@@ -17053,6 +17063,80 @@ async function runSearch(term, seq, rawQuery) {
 /* ===== CHATS LIST ===== */
 const partnerCache = {};
 
+/* ===== PER-CHAT MESSAGE DRAFTS =====
+   Unsent composer text is stashed per chat so it survives switching chats,
+   page reloads and app restarts. The chat list shows a red "Draft: ..."
+   preview until the message is sent. Stored in localStorage: chat ids embed
+   the participants' user ids, so entries can never collide across accounts. */
+let chatListRenderFn = null;
+let lastRenderedDraftSig = null;
+let draftListRefreshTimer = null;
+const MSG_DRAFTS_KEY = 'avenixMsgDrafts';
+const MSG_DRAFT_MAX_CHARS = 4000;
+function readMsgDrafts() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(MSG_DRAFTS_KEY) || '{}');
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch (_) { return {}; }
+}
+function writeMsgDrafts(map) {
+  try { localStorage.setItem(MSG_DRAFTS_KEY, JSON.stringify(map)); } catch (_) {}
+}
+function draftListSignature() {
+  const map = readMsgDrafts();
+  return Object.keys(map).sort().map(k => k + '\u0001' + (map[k] && map[k].text || '')).join('\u0002');
+}
+function getMsgDraft(chatId) {
+  if (!chatId) return '';
+  const entry = readMsgDrafts()[chatId];
+  return (entry && typeof entry.text === 'string') ? entry.text : '';
+}
+function draftPreviewText(chatId) {
+  const text = getMsgDraft(chatId).replace(/\s+/g, ' ').trim();
+  return text ? 'Draft: ' + text : '';
+}
+function setMsgDraft(chatId, text) {
+  if (!chatId) return;
+  const map = readMsgDrafts();
+  const value = String(text || '').slice(0, MSG_DRAFT_MAX_CHARS);
+  if (value.trim()) map[chatId] = { text: value, updatedAt: Date.now() };
+  else delete map[chatId];
+  // Keep the store bounded: past 100 chats, drop the oldest entries.
+  const keys = Object.keys(map);
+  if (keys.length > 100) {
+    keys.sort((a, b) => (map[b].updatedAt || 0) - (map[a].updatedAt || 0))
+      .slice(100).forEach(k => { delete map[k]; });
+  }
+  writeMsgDrafts(map);
+  scheduleDraftListRefresh();
+}
+function scheduleDraftListRefresh() {
+  clearTimeout(draftListRefreshTimer);
+  draftListRefreshTimer = setTimeout(() => {
+    if (typeof chatListRenderFn !== 'function') return;
+    if (draftListSignature() === lastRenderedDraftSig) return;
+    try { chatListRenderFn(); } catch (_) {}
+  }, 400);
+}
+/* Snapshot the composer into the current chat's draft slot. Called before
+   every chat switch so the outgoing text is never lost or leaked into the
+   next chat that gets opened. */
+function stashActiveDraft() {
+  if (!activeChatId || isSavedMessagesView || isAvenixView || !messageInput) return;
+  setMsgDraft(activeChatId, messageInput.value);
+}
+/* Load the active chat's draft back into the composer (empty when none). */
+function restoreDraftForActiveChat() {
+  if (!messageInput) return;
+  const draft = (activeChatId && !isSavedMessagesView && !isAvenixView) ? getMsgDraft(activeChatId) : '';
+  if (messageInput.value === draft) {
+    if (typeof syncMessageComposer === 'function') syncMessageComposer();
+    return;
+  }
+  messageInput.value = draft;
+  if (typeof syncMessageComposer === 'function') syncMessageComposer();
+}
+
 function listenToChatsList() {
   const q = db.collection('chats').where('participants','array-contains', currentUser.uid);
   const gq = db.collection('groups').where('members','array-contains', currentUser.uid);
@@ -17060,6 +17144,7 @@ function listenToChatsList() {
   let privateDocs = [], groupDocs = [];
 
   function renderAll() {
+    lastRenderedDraftSig = draftListSignature();
     const allItems = [];
     privateDocs.forEach(doc => {
       const chat = doc.data();
@@ -17128,7 +17213,8 @@ function listenToChatsList() {
         const { chatId, chat, partner } = item;
         const unread = (chat.unreadCounts && chat.unreadCounts[currentUser.uid]) || 0;
         const pinned = !!(chat.pinnedBy && chat.pinnedBy[currentUser.uid]);
-        row = buildUserRow(partner, chat.lastMessage || '', true, formatListTime(chat.lastMessageAt), false, null, unread, pinned, isChatLocked(chatId));
+        const draftPreview = draftPreviewText(chatId);
+        row = buildUserRow(partner, draftPreview || chat.lastMessage || '', true, formatListTime(chat.lastMessageAt), false, null, unread, pinned, isChatLocked(chatId), !!draftPreview);
         row.dataset.chatId = chatId;
         if (chatId === activeChatId && !chatRowOutlineDismissed) row.classList.add('active');
         addRowContextMenu(row, chatId, item.type, item);
@@ -17136,10 +17222,11 @@ function listenToChatsList() {
       } else {
         const { chatId, group } = item;
         const label = group.isChannel ? 'Channel' : 'Group';
-        const subText = group.isChannel ? (group.lastMessage || `${(group.members||[]).length} subscribers`) : (group.lastMessage || '');
+        const draftPreview = draftPreviewText(chatId);
+        const subText = draftPreview || (group.isChannel ? (group.lastMessage || `${(group.members||[]).length} subscribers`) : (group.lastMessage || ''));
         const unread = (group.unreadCounts && group.unreadCounts[currentUser.uid]) || 0;
         const pinned = !!(group.pinnedBy && group.pinnedBy[currentUser.uid]);
-        row = buildUserRow({username: group.name, photoURL: group.photoURL, verified: group.verified, isChannel: group.isChannel}, subText, false, formatListTime(group.lastMessageAt), true, label, unread, pinned, isChatLocked(chatId));
+        row = buildUserRow({username: group.name, photoURL: group.photoURL, verified: group.verified, isChannel: group.isChannel}, subText, false, formatListTime(group.lastMessageAt), true, label, unread, pinned, isChatLocked(chatId), !!draftPreview);
         row.dataset.chatId = chatId;
         if (chatId === activeChatId && !chatRowOutlineDismissed) row.classList.add('active');
         addRowContextMenu(row, chatId, item.type === 'channel' ? 'group' : item.type, item);
@@ -17151,6 +17238,9 @@ function listenToChatsList() {
     normal.forEach(item => buildRow(item, chatsListEl));
     archived.forEach(item => buildRow(item, archivedList));
   }
+  // Exposed so draft edits refresh the previews without waiting for the next
+  // realtime snapshot from Supabase.
+  chatListRenderFn = renderAll;
 
   unsubChatsList = q.onSnapshot(async snap => {
     const fetches = snap.docs.map(async doc => {
@@ -17249,17 +17339,19 @@ function renderActiveFolderUI() {
     if (item.type === 'private') {
       const unread = (item.chat.unreadCounts && item.chat.unreadCounts[currentUser.uid]) || 0;
       const pinned = !!(item.chat.pinnedBy && item.chat.pinnedBy[currentUser.uid]);
-      row = buildUserRow(item.partner, item.chat.lastMessage || '', true, formatListTime(item.chat.lastMessageAt), false, null, unread, pinned, isChatLocked(item.chatId));
+      const draftPreview = draftPreviewText(item.chatId);
+      row = buildUserRow(item.partner, draftPreview || item.chat.lastMessage || '', true, formatListTime(item.chat.lastMessageAt), false, null, unread, pinned, isChatLocked(item.chatId), !!draftPreview);
       row.dataset.chatId = item.chatId;
       if (item.chatId === activeChatId && !chatRowOutlineDismissed) row.classList.add('active');
       addRowContextMenu(row, item.chatId, item.type, item);
       row.addEventListener('click', () => openChatWith(item.partner));
     } else {
       const label = item.group.isChannel ? 'Channel' : 'Group';
-      const subText = item.group.isChannel ? (item.group.lastMessage || `${(item.group.members||[]).length} subscribers`) : (item.group.lastMessage || '');
+      const draftPreview = draftPreviewText(item.chatId);
+      const subText = draftPreview || (item.group.isChannel ? (item.group.lastMessage || `${(item.group.members||[]).length} subscribers`) : (item.group.lastMessage || ''));
       const unread = (item.group.unreadCounts && item.group.unreadCounts[currentUser.uid]) || 0;
       const pinned = !!(item.group.pinnedBy && item.group.pinnedBy[currentUser.uid]);
-      row = buildUserRow({username: item.group.name, photoURL: item.group.photoURL}, subText, false, formatListTime(item.group.lastMessageAt), true, label, unread, pinned, isChatLocked(item.chatId));
+      row = buildUserRow({username: item.group.name, photoURL: item.group.photoURL}, subText, false, formatListTime(item.group.lastMessageAt), true, label, unread, pinned, isChatLocked(item.chatId), !!draftPreview);
       row.dataset.chatId = item.chatId;
       if (item.chatId === activeChatId && !chatRowOutlineDismissed) row.classList.add('active');
       addRowContextMenu(row, item.chatId, item.type === 'channel' ? 'group' : item.type, item);
@@ -17358,6 +17450,7 @@ function confirmDeleteFolder(folderId, name) {
 
 /* ===== OPEN PRIVATE CHAT ===== */
 async function openChatWith(partnerData) {
+  stashActiveDraft(); // keep the outgoing text with the chat we are leaving
   chatRowOutlineDismissed = false;
   if (!partnerData.uid || partnerData.uid === currentUser.uid) return;
   closeAllPopups();
@@ -17396,6 +17489,7 @@ async function openChatWith(partnerData) {
   }
 
   renderComposeMetaBar();
+  restoreDraftForActiveChat();
   const lockBar0 = document.getElementById('channel-locked-bar');
   if (lockBar0) lockBar0.style.display = 'none';
   // Hide pinned bar for private chats
@@ -17481,6 +17575,7 @@ async function openChatWith(partnerData) {
 
 /* ===== OPEN GROUP CHAT ===== */
 async function openGroupChat(groupId, groupData) {
+  stashActiveDraft(); // keep the outgoing text with the chat we are leaving
   chatRowOutlineDismissed = false;
   closeAllPopups();
   clearReply();
@@ -17558,6 +17653,7 @@ async function openGroupChat(groupId, groupData) {
     renderComposeMetaBar();
     if (lockBar) lockBar.style.display = 'none';
   }
+  restoreDraftForActiveChat();
 
   document.querySelectorAll('.user-row, .quick-pill').forEach(r => r.classList.remove('active'));
   const activeRow = chatsListEl.querySelector(`[data-chat-id="${groupId}"]`);
@@ -17910,6 +18006,7 @@ function listenToMessages(chatId, isGroup) {
 
 /* ===== SAVED MESSAGES ===== */
 function openSavedMessagesView() {
+  stashActiveDraft(); // park the draft before activeChatId is cleared
   closeAllPopups();
   clearReply();
   isAvenixView = false;
@@ -18160,6 +18257,7 @@ function markAvenixRead() {
 
 // Open Avenix notification chat view
 function openAvenixChatView() {
+  stashActiveDraft(); // park the draft before activeChatId is cleared
   closeAllPopups();
   clearReply();
   isSavedMessagesView = false;
@@ -20281,6 +20379,7 @@ syncMessageComposer();
 
 messageInput.addEventListener('input', () => {
   syncMessageComposer();
+  if (activeChatId && !isSavedMessagesView && !isAvenixView) setMsgDraft(activeChatId, messageInput.value);
   if (!activeChatId || isSavedMessagesView) return;
   if (!isTypingFlag) { isTypingFlag = true; setTypingState(true); }
   clearTimeout(typingTimeout);
@@ -20323,6 +20422,7 @@ messageForm.addEventListener('submit', async e => {
     return;
   }
   messageInput.value = '';
+  setMsgDraft(activeChatId, '');
   syncMessageComposer();
   if (isTypingFlag) { isTypingFlag = false; clearTimeout(typingTimeout); setTypingState(false); }
 
@@ -24397,6 +24497,7 @@ async function doDeleteChat(chatId, type) {
         if (nav) nav.style.display = '';
       }
     }
+    setMsgDraft(chatId, ''); // the draft died with the chat
     showToast(type === 'private' ? 'Chat deleted' : 'Left group');
   } catch(err) {
     console.error(err);
@@ -25318,6 +25419,7 @@ function buildSchedulePicker() {
       showToast('✅ Message scheduled for ' + scheduledTime.toLocaleString());
       schedulePicker.classList.add('hidden');
       messageInput.value = '';
+      setMsgDraft(activeChatId, '');
       syncMessageComposer();
     } catch (err) {
       showToast('Failed to schedule: ' + friendlyError(err));
@@ -28337,5 +28439,5 @@ document.addEventListener('visibilitychange', () => {
   }, 6000);
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67e22186da5cd99',t:'MTc5NjkyNTQ1OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67e22186da5cd99',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
