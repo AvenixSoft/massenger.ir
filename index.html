@@ -2399,7 +2399,26 @@ html,body{
 .privacy-switch input:checked + .privacy-switch-track{background:var(--primary);border-color:var(--primary);}
 .privacy-switch input:checked + .privacy-switch-track::after{transform:translateX(18px);background:#fff;}
 .privacy-switch input:disabled{cursor:wait;}
+.my-profile-modal .privacy-list{gap:0;margin-top:2px;}
+.my-profile-modal .privacy-row{background:transparent;border:0;border-top:1px solid var(--border);border-radius:0;padding:13px 2px;gap:12px;}
+.my-profile-modal .privacy-row:first-child{border-top:0;padding-top:4px;}
+.my-profile-modal .privacy-row-icon{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--blue-glow);color:var(--primary-light);}
+.my-profile-modal .privacy-copy{flex:1;min-width:0;}
 .profile-contact-btn.is-active{background:rgba(34,197,94,.14);color:#22c55e;border:1px solid rgba(34,197,94,.4);}
+/* ===== MESSAGE REQUESTS ===== */
+#request-banner .request-banner-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;text-align:left;}
+#request-banner .request-banner-copy strong{font-size:12.5px;font-weight:800;}
+#request-banner .request-banner-copy span{font-size:11.5px;font-weight:500;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#request-banner .request-banner-actions{display:flex;gap:8px;flex-shrink:0;}
+#request-banner .request-banner-actions button{border:0;border-radius:9px;padding:8px 15px;font:800 12px inherit;cursor:pointer;transition:filter .15s ease,background .15s ease;}
+#request-banner .request-accept{background:#22c55e;color:#06281a;}
+#request-banner .request-accept:hover{filter:brightness(1.08);}
+#request-banner .request-decline{background:rgba(255,255,255,.08);color:var(--text-secondary);border:1px solid var(--border);}
+#request-banner .request-decline:hover{background:rgba(255,255,255,.14);}
+.user-row.is-request .user-row-sub{color:#E8A53A;font-weight:700;}
+html[data-theme="light"] .user-row.is-request .user-row-sub{color:#B87512;}
+.settings-switch-row{cursor:default;}
+.settings-switch-row:hover{background:transparent;}
 /* ===== SETTINGS HUB REDESIGN ===== */
 .settings-profile-card{display:flex;align-items:center;gap:14px;width:100%;padding:16px;margin-bottom:16px;border:1px solid var(--border);border-radius:18px;background:linear-gradient(135deg,rgba(37,99,235,.10),rgba(124,58,237,.08) 60%,rgba(255,255,255,.02));color:var(--text-primary);font:inherit;text-align:left;cursor:pointer;transition:transform .16s ease,border-color .16s ease;}
 .settings-profile-card:hover{transform:translateY(-1px);border-color:rgba(37,99,235,.4);}
@@ -2431,6 +2450,8 @@ html,body{
 .settings-nav-copy span{display:block;margin-top:2px;font-size:11.5px;line-height:1.45;color:var(--text-muted);}
 .settings-nav-arrow{display:flex;flex-shrink:0;color:var(--text-muted);opacity:.6;transition:opacity .15s ease,transform .15s ease;}
 .settings-nav-row:hover .settings-nav-arrow{opacity:1;color:var(--primary);transform:translateX(2px);}
+.settings-nav-action{display:inline-flex;align-items:center;flex-shrink:0;font-size:11px;font-weight:800;color:var(--primary-light);background:rgba(37,99,235,.14);border:1px solid rgba(37,99,235,.3);border-radius:999px;padding:6px 12px;white-space:nowrap;transition:background .15s ease;}
+.settings-nav-row:hover .settings-nav-action{background:rgba(37,99,235,.22);}
 html[data-theme="light"] .settings-nav-icon[data-tone="violet"],html[data-theme="light"] .settings-group-head-icon[data-tone="violet"]{color:#7C3AED;}
 html[data-theme="light"] .settings-nav-icon[data-tone="green"],html[data-theme="light"] .settings-group-head-icon[data-tone="green"]{color:#15945B;}
 html[data-theme="light"] .settings-nav-icon[data-tone="amber"],html[data-theme="light"] .settings-group-head-icon[data-tone="amber"]{color:#B87512;}
@@ -14138,6 +14159,7 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
         <span>This chat or channel has been banned by management.</span>
       </div>
+      <div id="request-banner" class="channel-locked-bar" style="display:none; background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.32); color: #E8A53A;"></div>
     </div>
   </main>
 </div>
@@ -17180,8 +17202,13 @@ async function runSearch(term, seq, rawQuery) {
   if (seq == null) seq = ++searchRequestSeq;
   try {
     const handleTerm = normalizeHandleInput(term);
+    // "@name" should find people too: usernames are stored without the "@",
+    // so the range prefix has to drop it (group handles normalize the same way).
+    const userTerm = term.replace(/^@+/, '');
     const [usersSnap, groupsSnap, groupsByHandleSnap] = await Promise.all([
-      db.collection('users').where('username_lower','>=',term).where('username_lower','<=',term+'\uf8ff').limit(10).get(),
+      userTerm
+        ? db.collection('users').where('username_lower','>=',userTerm).where('username_lower','<=',userTerm+'\uf8ff').limit(10).get()
+        : Promise.resolve({ docs: [] }),
       db.collection('groups').where('nameLower','>=',term).where('nameLower','<=',term+'\uf8ff').limit(5).get(),
       handleTerm
         ? db.collection('groups').where('handleLower','>=',handleTerm).where('handleLower','<=',handleTerm+'\uf8ff').limit(5).get()
@@ -17190,7 +17217,7 @@ async function runSearch(term, seq, rawQuery) {
 
     if (seq !== searchRequestSeq || !searchMode) return;
     searchResultsEl.innerHTML = '';
-    const users = usersSnap.docs.filter(d => d.id !== currentUser.uid && isAccountDiscoverable(d.data(), d.id));
+    const users = usersSnap.docs.filter(d => d.id !== currentUser.uid);
     const groupDocsById = new Map();
     [...groupsSnap.docs, ...groupsByHandleSnap.docs].forEach(d => groupDocsById.set(d.id, d));
     const groupCandidates = await Promise.all(Array.from(groupDocsById.values()).map(async d => {
@@ -17408,7 +17435,12 @@ function listenToChatsList() {
         const unread = (chat.unreadCounts && chat.unreadCounts[currentUser.uid]) || 0;
         const pinned = !!(chat.pinnedBy && chat.pinnedBy[currentUser.uid]);
         const draftPreview = draftPreviewText(chatId);
-        row = buildUserRow(partner, draftPreview || chat.lastMessage || '', true, formatListTime(chat.lastMessageAt), false, null, unread, pinned, isChatLocked(chatId), !!draftPreview);
+        const reqIncoming = chat.reqState === 'pending' && chat.reqBy && chat.reqBy !== currentUser.uid;
+        const previewText = reqIncoming
+          ? ('Message request: ' + (chat.lastMessage || 'Tap to review'))
+          : (draftPreview || chat.lastMessage || '');
+        row = buildUserRow(partner, previewText, true, formatListTime(chat.lastMessageAt), false, null, unread, pinned, isChatLocked(chatId), !!draftPreview && !reqIncoming);
+        if (reqIncoming) row.classList.add('is-request');
         row.dataset.chatId = chatId;
         if (chatId === activeChatId && !chatRowOutlineDismissed) row.classList.add('active');
         addRowContextMenu(row, chatId, item.type, item);
@@ -17643,6 +17675,77 @@ function confirmDeleteFolder(folderId, name) {
 }
 
 /* ===== OPEN PRIVATE CHAT ===== */
+let requestUIShownWaiting = false;
+function updateMessageRequestUI(d) {
+  const banner = document.getElementById('request-banner');
+  if (!banner) return;
+  const inPrivateRoom = !!(currentUser && activeChatId && !activeChatIsGroup && !isSavedMessagesView && !isAvenixView);
+  if (!inPrivateRoom) { banner.style.display = 'none'; return; }
+  const partnerDoc = activeChatPartner;
+  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const st = (d && d.reqState) || '';
+  const by = (d && d.reqBy) || '';
+  const mine = !!by && by === currentUser.uid;
+  const partnerName = (partnerDoc && partnerDoc.username) || 'this person';
+  const wasWaiting = requestUIShownWaiting;
+  requestUIShownWaiting = false;
+  const restoreForm = () => { if (wasWaiting && !(partnerDoc && partnerDoc.banned)) messageForm.style.display = 'flex'; };
+  // Auto-heal: a pending request whose rule no longer applies is accepted.
+  if (st === 'pending') {
+    const ruleStillApplies = mine
+      ? !!(partnerDoc && partnerDoc.requireMsgRequest) && !(Array.isArray(partnerDoc.contacts) && partnerDoc.contacts.indexOf(currentUser.uid) !== -1)
+      : !!(currentUserData && currentUserData.requireMsgRequest) && !isMyContact(by);
+    if (!ruleStillApplies) {
+      db.collection('chats').doc(activeChatId).update({ reqState: 'accepted' }).catch(() => {});
+      banner.style.display = 'none';
+      restoreForm();
+      return;
+    }
+  }
+  const icon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>';
+  if (st === 'pending' && mine) {
+    banner.style.display = 'flex';
+    banner.innerHTML = icon + '<span class="request-banner-copy"><strong>' + esc('Request sent — waiting for ' + partnerName) + '</strong><span>' + esc('Your message request must be accepted before you can keep chatting.') + '</span></span>';
+    messageForm.style.display = 'none';
+    requestUIShownWaiting = true;
+    return;
+  }
+  if (st === 'pending' && !mine) {
+    banner.style.display = 'flex';
+    banner.innerHTML = icon + '<span class="request-banner-copy"><strong>' + esc('Message request from ' + partnerName) + '</strong><span>' + esc((d && d.lastMessage) ? String(d.lastMessage) : 'Review and accept to start chatting.') + '</span></span>' + '<span class="request-banner-actions"><button type="button" class="request-accept">Accept</button><button type="button" class="request-decline">Decline</button></span>';
+    const acceptBtn = banner.querySelector('.request-accept');
+    const declineBtn = banner.querySelector('.request-decline');
+    if (acceptBtn) acceptBtn.addEventListener('click', async () => {
+      acceptBtn.disabled = true;
+      try {
+        await db.collection('chats').doc(activeChatId).update({ reqState: 'accepted' });
+        showToast('Message request accepted');
+      } catch (err) { showToast('Could not accept request: ' + friendlyError(err)); acceptBtn.disabled = false; }
+    });
+    if (declineBtn) declineBtn.addEventListener('click', async () => {
+      declineBtn.disabled = true;
+      try {
+        const patch = { reqState: 'declined' };
+        patch[`deletedBy.${currentUser.uid}`] = true;
+        await db.collection('chats').doc(activeChatId).update(patch);
+        showToast('Message request declined');
+        banner.style.display = 'none';
+        if (typeof backBtn !== 'undefined' && backBtn) backBtn.click();
+      } catch (err) { showToast('Could not decline request: ' + friendlyError(err)); declineBtn.disabled = false; }
+    });
+    restoreForm();
+    return;
+  }
+  if (st === 'declined' && mine) {
+    banner.style.display = 'flex';
+    banner.innerHTML = icon + '<span class="request-banner-copy"><strong>' + esc('Request declined') + '</strong><span>' + esc(partnerName + ' declined your message request. Send a message to ask again.') + '</span></span>';
+    restoreForm();
+    return;
+  }
+  banner.style.display = 'none';
+  restoreForm();
+}
+
 async function openChatWith(partnerData) {
   stashActiveDraft(); // keep the outgoing text with the chat we are leaving
   chatRowOutlineDismissed = false;
@@ -17664,6 +17767,7 @@ async function openChatWith(partnerData) {
   activeChatPartner = partnerData;
   activeChatIsGroup = false;
   activeChatIsChannel = false;
+  updateMessageRequestUI(null);
   activeChatIsAdmin = false;
   activeChatAdminRole = 'member';
   activeChatCanPost = true;
@@ -17714,6 +17818,16 @@ async function openChatWith(partnerData) {
   unsubChatDoc = chatRef.onSnapshot(snap => {
     if (!snap.exists) return;
     const d = snap.data();
+    updateMessageRequestUI(d);
+    // Same stale-unread guard as group rooms: messages arriving while you
+    // are inside this chat are already read on arrival.
+    const openUnread = Number((d.unreadCounts && d.unreadCounts[currentUser.uid]) || 0);
+    if (openUnread > 0) {
+      chatRef.update({
+        [`unreadCounts.${currentUser.uid}`]: 0,
+        [`lastReadAt.${currentUser.uid}`]: supabaseCompat.firestore.FieldValue.serverTimestamp()
+      }).catch(() => {});
+    }
     const pra = d.lastReadAt && d.lastReadAt[partnerData.uid];
     if (pra) {
       partnerReadAt = pra.toDate ? pra.toDate() : new Date(pra);
@@ -17793,6 +17907,7 @@ async function openGroupChat(groupId, groupData) {
   activeChatPartner = groupData;
   activeChatIsGroup = true;
   document.getElementById('blocked-banner').style.display = 'none';
+  updateMessageRequestUI(null);
 
   // Refresh group data
   const gs = await db.collection('groups').doc(groupId).get();
@@ -17875,6 +17990,16 @@ async function openGroupChat(groupId, groupData) {
   unsubGroupTyping = db.collection('groups').doc(groupId).onSnapshot(snap => {
     if (!snap.exists) return;
     const d = snap.data();
+    // A message landing while this room is already open (for example an
+    // @mention you are reading) must not leave a stale unread badge on the
+    // list — keep the open room marked as read on arrival.
+    const openUnread = Number((d.unreadCounts && d.unreadCounts[currentUser.uid]) || 0);
+    if (openUnread > 0) {
+      db.collection('groups').doc(groupId).update({
+        [`unreadCounts.${currentUser.uid}`]: 0,
+        [`lastReadAt.${currentUser.uid}`]: supabaseCompat.firestore.FieldValue.serverTimestamp()
+      }).catch(() => {});
+    }
     const typingMap = d.typing || {};
     const now = Date.now();
     const typingUsernames = Object.entries(typingMap)
@@ -18241,6 +18366,7 @@ function openSavedMessagesView() {
   document.getElementById('chat-header-actions').innerHTML = '';
   document.getElementById('chat-header-info-btn').onclick = null;
   document.getElementById('blocked-banner').style.display = 'none';
+  updateMessageRequestUI(null);
   const lockBar0 = document.getElementById('channel-locked-bar');
   if (lockBar0) lockBar0.style.display = 'none';
   messageForm.style.display = 'none';
@@ -18503,6 +18629,7 @@ function openAvenixChatView() {
   document.getElementById('chat-header-actions').innerHTML = '';
   document.getElementById('chat-header-info-btn').onclick = null;
   document.getElementById('blocked-banner').style.display = 'none';
+  updateMessageRequestUI(null);
   const lockBar0 = document.getElementById('channel-locked-bar');
   if (lockBar0) lockBar0.style.display = 'none';
 
@@ -20859,9 +20986,18 @@ messageForm.addEventListener('submit', async e => {
 
   try {
     const ref = db.collection(col).doc(activeChatId);
+    // Message requests: while a stranger who requires requests has not
+    // accepted yet, the first message is held as the request itself.
+    let requestPatch = null;
+    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+      const gateSnap = await ref.get();
+      const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
+      if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+    }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
-    if (!activeChatIsGroup) ensureMessagingStarted();
     const updateData = { lastMessage: text, lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp() };
     // Increment unread for recipients
     if (!activeChatIsGroup) {
@@ -20875,6 +21011,7 @@ messageForm.addEventListener('submit', async e => {
         if (uid !== currentUser.uid) updateData[`unreadCounts.${uid}`] = supabaseCompat.firestore.FieldValue.increment(1);
       });
     }
+    if (requestPatch) Object.assign(updateData, requestPatch);
     await ref.update(updateData);
   } catch(err) { alert('Failed to send: ' + friendlyError(err)); }
 });
@@ -21499,12 +21636,21 @@ async function doSendFile(file, caption, startTime, endTime) {
     if (replyToMsg) { msgData.replyTo = { ...replyToMsg }; clearReply(); }
 
     const ref = db.collection(col).doc(activeChatId);
+    // Message requests: while a stranger who requires requests has not
+    // accepted yet, the first message is held as the request itself.
+    let requestPatch = null;
+    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+      const gateSnap = await ref.get();
+      const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
+      if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+    }
     // I already have this file locally, so never hide my own upload behind a
     // download button.
     if (typeof markMediaDownloaded === 'function') markMediaDownloaded(url);
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
-    if (!activeChatIsGroup) ensureMessagingStarted();
     
     const preview = caption ? '📎 ' + caption : 'Attachment: ' + file.name;
     const fileUpdate = { lastMessage: preview, lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp() };
@@ -21515,6 +21661,7 @@ async function doSendFile(file, caption, startTime, endTime) {
       const members = (activeChatPartner && activeChatPartner.members) || [];
       members.forEach(uid => { if (uid !== currentUser.uid) fileUpdate[`unreadCounts.${uid}`] = supabaseCompat.firestore.FieldValue.increment(1); });
     }
+    if (requestPatch) Object.assign(fileUpdate, requestPatch);
     await ref.update(fileUpdate);
   } catch(err) { alert('Failed to upload file: ' + friendlyError(err)); }
 }
@@ -24092,7 +24239,8 @@ function canViewerSeeField(userDoc, viewerUid, hiddenFlag) {
   if (!userDoc) return false;
   if (!userDoc[hiddenFlag]) return true;
   if (viewerUid && userDoc.uid && viewerUid === userDoc.uid) return true;
-  return !!viewerUid && Array.isArray(userDoc.contacts) && userDoc.contacts.indexOf(viewerUid) !== -1;
+  // Hidden means hidden from every other person — no contact exceptions.
+  return false;
 }
 function profilePhotoFor(viewerUid, userDoc) {
   if (!userDoc || !userDoc.photoURL) return '';
@@ -24104,20 +24252,18 @@ function profileEmailFor(viewerUid, userDoc) {
   if (!email) return '';
   return canViewerSeeField(userDoc, viewerUid, 'hideEmail') ? email : '';
 }
-function isAccountDiscoverable(userDoc, fallbackUid) {
-  if (!userDoc) return false;
-  if (userDoc.hasSentMessage) return true;
-  const uid = userDoc.uid || fallbackUid || '';
-  if (!uid) return false;
-  return (latestChatItems || []).some(it => it && it.type === 'private' && it.partner && it.partner.uid === uid);
-}
-let messagingStartedPending = false;
-function ensureMessagingStarted() {
-  if (!currentUser || !currentUserData || currentUserData.hasSentMessage || messagingStartedPending) return;
-  messagingStartedPending = true;
-  db.collection('users').doc(currentUser.uid).update({ hasSentMessage: true })
-    .then(() => { currentUserData.hasSentMessage = true; messagingStartedPending = false; })
-    .catch(() => { messagingStartedPending = false; });
+function computeMessageRequestAction(chatData, partnerDoc, myUid) {
+  // Pure decision used by every send path: let the message through,
+  // hold it as a message request, or accept a pending request?
+  if (!partnerDoc || !partnerDoc.requireMsgRequest) return { proceed: true };
+  if (Array.isArray(partnerDoc.contacts) && partnerDoc.contacts.indexOf(myUid) !== -1) return { proceed: true };
+  const chat = chatData || {};
+  if (chat.reqState === 'pending') {
+    if (chat.reqBy === myUid) return { proceed: false, reason: 'waiting' };
+    return { proceed: true, markAccepted: true };
+  }
+  if (chat.reqState === 'declined' || !chat.lastMessage) return { proceed: true, setPending: true };
+  return { proceed: true };
 }
 async function addMyContact(uid) {
   if (!uid || !currentUser || isMyContact(uid)) return false;
@@ -24323,17 +24469,19 @@ function showMyProfile() {
   saveErr.style.color = 'var(--error)';
   fieldsWrap.appendChild(saveErr);
 
-  // ===== Privacy: hide my email / photo — contacts stay exempt =====
+  // ===== Privacy: hide my email / photo — visible to everyone unless hidden =====
   const privacySection = document.createElement('section');
   privacySection.className = 'profile-section profile-section-card';
-  privacySection.innerHTML = '<div class="profile-section-head"><div><h3>Privacy</h3><p>Choose who can see your email and profile photo. People in your contacts always keep access.</p></div></div>';
+  privacySection.innerHTML = '<div class="profile-section-head"><div><h3>Privacy</h3><p>Your photo and email are visible to everyone unless you hide them here — hidden means hidden from all other people.</p></div></div>';
   const privacyList = document.createElement('div');
   privacyList.className = 'privacy-list';
   privacySection.appendChild(privacyList);
-  fieldsWrap.appendChild(privacySection);
-  function addPrivacyRow(key, title, detail) {
+  function addPrivacyRow(key, title, detail, iconName) {
     const row = document.createElement('div');
     row.className = 'privacy-row';
+    const lead = document.createElement('span');
+    lead.className = 'privacy-row-icon';
+    lead.innerHTML = designIcon(iconName, 16);
     const copy = document.createElement('div');
     copy.className = 'privacy-copy';
     const t = document.createElement('strong');
@@ -24346,6 +24494,7 @@ function showMyProfile() {
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.checked = !!(currentUserData && currentUserData[key]);
+    cb.setAttribute('aria-label', title);
     cb.addEventListener('change', async () => {
       cb.disabled = true;
       try {
@@ -24353,7 +24502,7 @@ function showMyProfile() {
         await db.collection('users').doc(currentUser.uid).update({ [key]: next });
         if (currentUserData) currentUserData[key] = next;
         const noun = key === 'hideEmail' ? 'Email' : 'Photo';
-        showToast(next ? noun + ' hidden — contacts only' : noun + ' visible to everyone');
+        showToast(next ? noun + ' hidden from everyone' : noun + ' visible to everyone');
       } catch (err) {
         cb.checked = !cb.checked;
         showToast('Could not save privacy setting: ' + friendlyError(err));
@@ -24365,11 +24514,13 @@ function showMyProfile() {
     track.className = 'privacy-switch-track';
     track.setAttribute('aria-hidden', 'true');
     label.append(cb, track);
-    row.append(copy, label);
+    row.append(lead, copy, label);
     privacyList.appendChild(row);
   }
-  addPrivacyRow('hideEmail', 'Hide my email', 'Only people in your contacts can see your email address.');
-  addPrivacyRow('hidePhoto', 'Hide my photo', 'Only people in your contacts can see your profile photo.');
+  addPrivacyRow('hideEmail', 'Hide my email', 'When hidden, nobody else can see your email address.', 'message');
+  addPrivacyRow('hidePhoto', 'Hide my photo', 'When hidden, nobody else can see your profile photo.', 'eye');
+  // Privacy sits directly under the profile hero, before the long details form.
+  fieldsWrap.insertBefore(privacySection, fieldsWrap.firstChild);
 
     // ===== SINGLE OWNER LOGIC - Only visible to the actual owner =====
   // Check if current user is the owner - only show this section to them
@@ -25934,6 +26085,16 @@ async function uploadAndSendVoice(audioBlob, duration) {
     if (replyToMsg) { msgData.replyTo = { ...replyToMsg }; clearReply(); }
 
     const ref = db.collection(col).doc(activeChatId);
+    // Message requests: while a stranger who requires requests has not
+    // accepted yet, the first message is held as the request itself.
+    let requestPatch = null;
+    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+      const gateSnap = await ref.get();
+      const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
+      if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+    }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
 
@@ -25950,6 +26111,7 @@ async function uploadAndSendVoice(audioBlob, duration) {
         if (uid !== currentUser.uid) updateData['unreadCounts.' + uid] = supabaseCompat.firestore.FieldValue.increment(1);
       });
     }
+    if (requestPatch) Object.assign(updateData, requestPatch);
     await ref.update(updateData);
   } catch (err) {
     alert('Failed to send voice note: ' + friendlyError(err));
@@ -26353,6 +26515,16 @@ async function sendGif(gifData) {
 
   try {
     const ref = db.collection(col).doc(activeChatId);
+    // Message requests: while a stranger who requires requests has not
+    // accepted yet, the first message is held as the request itself.
+    let requestPatch = null;
+    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+      const gateSnap = await ref.get();
+      const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
+      if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+    }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
     const updateData = {
@@ -26367,6 +26539,7 @@ async function sendGif(gifData) {
         if (uid !== currentUser.uid) updateData['unreadCounts.' + uid] = supabaseCompat.firestore.FieldValue.increment(1);
       });
     }
+    if (requestPatch) Object.assign(updateData, requestPatch);
     await ref.update(updateData);
   } catch (err) {
     showToast('Failed to send GIF: ' + friendlyError(err));
@@ -26537,6 +26710,11 @@ function buildSchedulePicker() {
     if (!activeChatId) { showToast('Open a chat first'); return; }
     if (!activeChatIsGroup && isBlockedEitherWay(activeChatPartner)) { showToast('You cannot message this user'); return; }
     if (activeChatIsChannel && !canPostInActiveChat()) { showToast('Only admins and publishers can post in this channel'); return; }
+    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+      const gateSnap = await db.collection('chats').doc(activeChatId).get();
+      const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
+      if (!act.proceed || act.setPending) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
+    }
     const text = textInput.value.trim();
     if (!text) { showToast('Enter a message'); return; }
     const date = dateInput.value;
@@ -27486,11 +27664,22 @@ async function sendArticleMessage() {
     if (activeSelfDestructSeconds > 0) { msgData.selfDestructSeconds=activeSelfDestructSeconds; msgData.expiresAt=supabaseCompat.firestore.Timestamp.fromMillis(Date.now()+activeSelfDestructSeconds*1000); }
     if (replyToMsg) { msgData.replyTo={...replyToMsg}; clearReply(); }
     const ref = db.collection(col).doc(activeChatId);
+    // Message requests: while a stranger who requires requests has not
+    // accepted yet, the first message is held as the request itself.
+    let requestPatch = null;
+    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+      const gateSnap = await ref.get();
+      const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
+      if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+    }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
     const updateData = { lastMessage:'📝 Article: ' + title, lastMessageAt:supabaseCompat.firestore.FieldValue.serverTimestamp() };
     if (!activeChatIsGroup) { const uid=activeChatPartner && activeChatPartner.uid; if (uid) updateData['unreadCounts.'+uid]=supabaseCompat.firestore.FieldValue.increment(1); }
     else (activeChatPartner && activeChatPartner.members || []).forEach(uid => { if (uid !== currentUser.uid) updateData['unreadCounts.'+uid]=supabaseCompat.firestore.FieldValue.increment(1); });
+    if (requestPatch) Object.assign(updateData, requestPatch);
     await ref.update(updateData);
     articleClearDraft(); articleCloseComposer(false); showToast('Article sent');
   } catch (err) { showToast('Failed to send article: ' + friendlyError(err)); if (sendBtn) { sendBtn.disabled=false; sendBtn.innerHTML=articleIcon('send',15)+' Send article'; } }
@@ -28438,7 +28627,7 @@ function showSettingsHub(options = {}) {
     content.appendChild(actions);
   }
   function renderSettings() {
-    heading('General', 'Your account, privacy, notifications and everyday messenger controls.');
+    heading('Settings', 'Appearance, privacy and app preferences.');
 
     // Profile hero — quick access to the full profile editor.
     const profCard = document.createElement('button');
@@ -28481,7 +28670,7 @@ function showSettingsHub(options = {}) {
       content.appendChild(card);
       return body;
     };
-    const navRow = (body, icon, tone, title, detail, handler) => {
+    const navRow = (body, icon, tone, title, detail, handler, actionLabel) => {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'settings-nav-row';
@@ -28495,44 +28684,93 @@ function showSettingsHub(options = {}) {
       const d = document.createElement('span'); d.textContent = detail;
       copy.append(t, d);
       const arrow = document.createElement('span');
-      arrow.className = 'settings-nav-arrow';
-      arrow.innerHTML = settingsHubIcon('chevronRight', 15);
+      if (actionLabel) {
+        arrow.className = 'settings-nav-action';
+        arrow.textContent = actionLabel;
+      } else {
+        arrow.className = 'settings-nav-arrow';
+        arrow.innerHTML = settingsHubIcon('chevronRight', 15);
+      }
       row.append(ico, copy, arrow);
       row.addEventListener('click', handler);
       body.appendChild(row);
+      return row;
+    };
+    const switchRow = (body, icon, tone, title, detail, getChecked, onChange) => {
+      const row = document.createElement('div');
+      row.className = 'settings-nav-row settings-switch-row';
+      const ico = document.createElement('span');
+      ico.className = 'settings-nav-icon';
+      ico.dataset.tone = tone || 'violet';
+      ico.innerHTML = settingsHubIcon(icon, 17);
+      const copy = document.createElement('span');
+      copy.className = 'settings-nav-copy';
+      const t = document.createElement('strong'); t.textContent = title;
+      const d = document.createElement('span'); d.textContent = detail;
+      copy.append(t, d);
+      const label = document.createElement('label');
+      label.className = 'privacy-switch';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !!getChecked();
+      cb.setAttribute('aria-label', title);
+      cb.addEventListener('change', () => onChange(cb.checked, cb));
+      const track = document.createElement('span');
+      track.className = 'privacy-switch-track';
+      track.setAttribute('aria-hidden', 'true');
+      label.append(cb, track);
+      row.append(ico, copy, label);
+      body.appendChild(row);
+      return row;
     };
 
-    const accBody = groupCard('Account & privacy', 'user', 'blue');
+    const accBody = groupCard('Account', 'user', 'blue');
     navRow(accBody, 'user', 'blue', 'My profile', 'Update your photo, bio and personal details.', () => settingsOpenNext(showMyProfile));
-    navRow(accBody, 'lock', 'violet', 'Privacy & app lock', 'Last seen visibility, app lock and security options.', () => settingsOpenNext(showAppearanceSettings));
     navRow(accBody, 'devices', 'green', 'Connected devices', 'Review active sessions and sign out of devices.', () => settingsOpenNext(showConnectedDevices));
     navRow(accBody, 'shield', 'amber', 'Login report', 'Report an unexpected or suspicious sign-in.', () => settingsOpenNext(showReportSuspiciousLoginModal));
+
+    const apptBody = groupCard('Appearance', 'palette', 'violet');
+    navRow(apptBody, 'palette', 'violet', 'Theme, wallpaper & text size', 'Dark or light theme, chat wallpaper and message font.', () => activate('customize'));
+
+    const privBody = groupCard('Privacy', 'lock', 'green');
+    navRow(privBody, 'lock', 'green', 'Privacy & app lock', 'Last seen & online, app lock and who can see you.', () => settingsOpenNext(showAppearanceSettings));
+    switchRow(privBody, 'message', 'amber', 'Message requests', 'People send a request first; you accept before they can message you.', () => !!(currentUserData && currentUserData.requireMsgRequest), async (next, cb) => {
+      cb.disabled = true;
+      try {
+        await db.collection('users').doc(currentUser.uid).update({ requireMsgRequest: next });
+        if (currentUserData) currentUserData.requireMsgRequest = next;
+        showToast(next ? 'Message requests enabled — strangers must be approved first' : 'Message requests disabled — anyone can message you');
+      } catch (err) {
+        cb.checked = !cb.checked;
+        showToast('Could not save setting: ' + friendlyError(err));
+      } finally {
+        cb.disabled = false;
+      }
+    });
+    navRow(privBody, 'user', 'blue', 'Contacts', 'Manage who stays on your contacts list.', () => settingsOpenNext(showContactsModal));
 
     const notifBody = groupCard('Notifications', 'bell', 'amber');
     const notificationStatus = getSystemNotificationStatus();
     const notificationAction = notificationStatus.state === 'on' ? 'Turn off' : notificationStatus.state === 'blocked' ? 'Blocked' : 'Turn on';
-    addRow('bell','System notifications', notificationStatus.label, notificationAction, async () => {
+    navRow(notifBody, 'bell', 'amber', 'System notifications', notificationStatus.label, async () => {
       if (notificationStatus.state === 'blocked') { showToast('Enable notification permission from your browser or device settings.'); return; }
       await setSystemNotificationsEnabled(notificationStatus.state !== 'on');
       activate('settings');
-    }, notificationStatus.state === 'blocked', 'amber');
+    }, notificationAction);
     if (notificationStatus.state === 'on') {
-      addRow('message','Message preview', systemNotificationPreviewEnabled() ? 'New message text is shown in the notification.' : 'Notifications hide message text.', systemNotificationPreviewEnabled() ? 'Hide text' : 'Show text', () => {
+      navRow(notifBody, 'message', 'blue', 'Message preview', systemNotificationPreviewEnabled() ? 'New message text is shown in the notification.' : 'Notifications hide message text.', () => {
         localStorage.setItem(AVENIX_NOTIFICATION_PREVIEW_KEY, systemNotificationPreviewEnabled() ? 'false' : 'true');
         activate('settings');
-      }, false, 'blue');
-      addRow('checkCircle','Send a test notification','Verify that your device can display Avenix notifications.', 'Send test', sendNotificationTest, false, 'green');
-      addRow('bellOff','Mentions only', mentionsOnlyNotifications() ? 'Groups and channels notify only when you are @mentioned.' : 'Group and channel messages can notify you normally.', mentionsOnlyNotifications() ? 'Notify all' : 'Mentions only', () => {
+      }, systemNotificationPreviewEnabled() ? 'Hide text' : 'Show text');
+      navRow(notifBody, 'checkCircle', 'green', 'Send a test notification', 'Verify that your device can display Avenix notifications.', sendNotificationTest, 'Send test');
+      navRow(notifBody, 'bellOff', 'violet', 'Mentions only', mentionsOnlyNotifications() ? 'Groups and channels notify only when you are @mentioned.' : 'Group and channel messages can notify you normally.', () => {
         try { localStorage.setItem(AVENIX_MENTIONS_ONLY_KEY, mentionsOnlyNotifications() ? 'false' : 'true'); } catch (_) {}
         activate('settings');
-      }, false, 'violet');
+      }, mentionsOnlyNotifications() ? 'Notify all' : 'Mentions only');
     }
-    if (rowGroup) { notifBody.appendChild(rowGroup); rowGroup = null; }
 
-    const ctrlBody = groupCard('Messenger controls', 'sliders', 'violet');
-    addRow('palette','Chat appearance','Theme, wallpaper and message text size for this device.','Customize',()=>activate('customize'),false,'violet');
-    addRow('database','Data & advanced tools','Drafts, local backup and interface maintenance.','Open',()=>activate('advanced'),false,'blue');
-    if (rowGroup) { ctrlBody.appendChild(rowGroup); rowGroup = null; }
+    const appBody = groupCard('App preferences', 'sliders', 'blue');
+    navRow(appBody, 'database', 'blue', 'Data & advanced tools', 'Drafts, local backup and interface maintenance.', () => activate('advanced'));
   }
   function renderOwner() {
     heading('Owner panel', 'A dedicated workspace for messenger-wide moderation and ownership controls.');
@@ -29093,6 +29331,8 @@ function showContactsModal() {
   let requestToken = 0;
   async function runContactSearch(term) {
     const token = ++requestToken;
+    // "@name" is a valid way to type it: usernames are stored without "@".
+    term = String(term || '').trim().toLowerCase().replace(/^@+/, '');
     const localCount = renderLocal(term);
     if (!term) return;
     const knownUids = new Set(knownContacts().map(u => u.uid));
@@ -29104,7 +29344,7 @@ function showContactsModal() {
       if (token !== requestToken) return;
       const found = snap.docs
         .map(d => d.data())
-        .filter(u => u && u.uid && u.uid !== (currentUser && currentUser.uid) && !knownUids.has(u.uid) && isAccountDiscoverable(u, u.uid));
+        .filter(u => u && u.uid && u.uid !== (currentUser && currentUser.uid) && !knownUids.has(u.uid));
       if (found.length) {
         addLabel('Add new contact');
         found.forEach(u => addContactRow(u, profileEmailFor(currentUser && currentUser.uid, u) || 'Add to contacts', true));
@@ -29670,5 +29910,5 @@ document.addEventListener('visibilitychange', () => {
   }, 6000);
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67f3c2c5fa7b5af',t:'MTc5NjkzNzAxMw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67f3c2c5fa7b5af',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67f9e36daf963ff',t:'MTc5Njk0MTAyOA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67f9e36daf963ff',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
