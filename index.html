@@ -13685,6 +13685,113 @@ html[data-theme="glass"] .sidebar-drawer .drawer-profile{
 html[data-theme] #app .sidebar .user-row-sub.draft{
   color:var(--error,#ef4444);font-weight:700;
 }
+
+/* Settings workspace — rebuilt to follow the messenger drawer */
+.settings-overlay .settings-hub{width:min(1030px,calc(100% - 40px));height:min(720px,calc(100dvh - 40px));border-radius:20px;overflow:hidden;}
+.settings-overlay .settings-hub-header{min-height:70px;padding:13px 20px;background:var(--set-sidebar);}
+.settings-overlay .settings-hub-mark{width:38px;height:38px;flex-basis:38px;border-radius:12px;background:var(--primary);box-shadow:none;color:white;}
+.settings-overlay .settings-hub-main{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:0;flex:1;}
+.settings-overlay .settings-hub-sidebar{display:flex;flex-direction:column;width:auto;height:auto;min-height:0;padding:18px 12px;background:var(--set-sidebar);border:0;border-right:1px solid var(--set-line);}
+.settings-overlay .settings-sidebar-profile{display:flex;background:transparent;border:1px solid var(--set-line);border-radius:13px;padding:10px;}
+.settings-overlay .settings-sidebar-label{display:block;padding:26px 11px 10px;font-size:10px;letter-spacing:.13em;}
+.settings-overlay .settings-hub-nav{display:flex;flex-direction:column;align-items:stretch;height:auto;width:100%;padding:0;gap:4px;overflow:visible;}
+.settings-overlay .settings-hub-nav button{position:relative;display:flex;align-items:center;width:100%;min-width:0;min-height:48px;padding:7px 10px;gap:11px;border:0;border-radius:11px;font-size:13px;font-weight:650;color:var(--set-ink-2);}
+.settings-overlay .settings-nav-symbol{display:flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:var(--set-card);color:var(--set-muted);}
+.settings-overlay .settings-hub-nav button.active{background:var(--set-accent-soft);color:var(--set-accent);}
+.settings-overlay .settings-hub-nav button.active .settings-nav-symbol{background:var(--primary);color:#fff;}
+.settings-overlay .settings-hub-nav button:focus-visible,.settings-overlay .settings-sidebar-profile:focus-visible,.settings-overlay .settings-panel-close:focus-visible{outline:2px solid var(--set-accent);outline-offset:2px;}
+.settings-overlay .settings-sidebar-footer{display:block;margin-top:auto;padding:15px 10px 3px;}
+.settings-overlay .settings-hub-content{min-width:0;min-height:0;overflow-y:auto;padding:32px 36px 42px;background:var(--set-content);}
+.settings-overlay .settings-v2-hero{border-radius:16px;}
+.settings-overlay .settings-group-card{border-radius:14px;box-shadow:none;}
+@media(max-width:768px){
+ .settings-overlay .settings-hub{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0;}
+ .settings-overlay .settings-hub-header{min-height:calc(64px + env(safe-area-inset-top));padding:calc(10px + env(safe-area-inset-top)) 14px 10px;}
+ .settings-overlay .settings-hub-main{display:grid;grid-template-columns:68px minmax(0,1fr);}
+ .settings-overlay .settings-hub-sidebar{width:auto;height:auto;min-height:0;padding:14px 7px;border-right:1px solid var(--set-line);border-bottom:0;}
+ .settings-overlay .settings-sidebar-profile{display:flex;padding:4px;border:0;justify-content:center;}
+ .settings-overlay .settings-sidebar-avatar{width:38px;height:38px;flex:0 0 38px;}
+ .settings-overlay .settings-sidebar-user,.settings-overlay .settings-sidebar-chevron,.settings-overlay .settings-sidebar-label,.settings-overlay .settings-sidebar-footer{display:none;}
+ .settings-overlay .settings-hub-nav{height:auto;flex-direction:column;align-items:stretch;gap:5px;padding:20px 0 0;overflow:visible;}
+ .settings-overlay .settings-hub-nav button{width:100%;min-width:0;min-height:47px;justify-content:center;padding:6px;}
+ .settings-overlay .settings-nav-text{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+ .settings-overlay .settings-hub-content{padding:21px 15px calc(30px + env(safe-area-inset-bottom));}
+}
+
+
+/* Settings: new two-pane workspace */
+.settings-overlay{padding:22px!important;}
+.settings-overlay .settings-hub{display:flex;position:relative;width:min(1100px,100%);height:min(740px,calc(100dvh - 44px));max-height:calc(100dvh - 44px);border-radius:22px;overflow:hidden;background:var(--set-content);}
+.settings-overlay .settings-hub-main{width:100%;height:100%;display:grid;grid-template-columns:250px minmax(0,1fr);flex:1;min-height:0;}
+.settings-overlay .settings-hub-sidebar{display:flex;flex-direction:column;min-width:0;height:100%;padding:26px 16px 18px;background:var(--set-sidebar);border-right:1px solid var(--set-line);}
+.settings-new-brand{display:flex;align-items:center;gap:11px;padding:0 5px 25px;color:var(--set-ink);}
+.settings-new-brand-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;border-radius:13px;color:white;background:linear-gradient(145deg,var(--primary),#7555ea);}
+.settings-new-brand strong,.settings-new-brand small{display:block;}
+.settings-new-brand strong{font-size:16px;letter-spacing:-.03em;}
+.settings-new-brand small{margin-top:4px;color:var(--set-muted);font-size:9px;font-weight:750;letter-spacing:.11em;}
+.settings-overlay .settings-sidebar-profile{display:flex;align-items:center;padding:12px 10px;background:var(--set-card);border:1px solid var(--set-line);border-radius:14px;}
+.settings-overlay .settings-sidebar-label{display:block;padding:28px 10px 10px;font-size:9px;letter-spacing:.14em;}
+.settings-overlay .settings-hub-nav{display:flex;flex-direction:column;align-items:stretch;height:auto;width:100%;padding:0;gap:5px;overflow:visible;}
+.settings-overlay .settings-hub-nav button{position:relative;display:flex;align-items:center;min-width:0;width:100%;min-height:49px;padding:7px 10px;gap:12px;border:0;border-radius:12px;color:var(--set-ink-2);font-size:13px;}
+.settings-overlay .settings-hub-nav button.active{background:var(--set-accent-soft);color:var(--set-accent);}
+.settings-overlay .settings-hub-nav button.active:before{display:block;content:'';position:absolute;left:0;top:12px;height:25px;width:3px;border-radius:3px;background:var(--set-accent-strong);}
+.settings-overlay .settings-sidebar-footer{display:block;margin-top:auto;}
+.settings-workspace{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--set-content);}
+.settings-workspace-bar{display:flex;align-items:center;justify-content:space-between;min-height:76px;padding:14px 28px;border-bottom:1px solid var(--set-line);background:var(--set-content);}
+.settings-workspace-bar strong,.settings-workspace-crumb{display:block;}
+.settings-workspace-bar strong{margin-top:3px;color:var(--set-ink);font-size:14px;}
+.settings-workspace-crumb{color:var(--set-muted);font-size:9px;font-weight:800;letter-spacing:.12em;}
+.settings-overlay .settings-panel-close{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:12px;background:var(--set-card);border:1px solid var(--set-line);color:var(--set-muted);cursor:pointer;}
+.settings-overlay .settings-hub-content{flex:1;min-height:0;overflow:auto;padding:32px clamp(24px,5vw,56px) 48px;background:var(--set-content);}
+.settings-overlay .settings-v2-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:4px 0 25px;margin:0 0 24px;border:0;border-bottom:1px solid var(--set-line);border-radius:0;background:none;overflow:visible;}
+.settings-overlay .settings-v2-hero:after{display:none;}
+.settings-overlay .settings-v2-hero-title{font-size:30px;line-height:1.15;letter-spacing:-.045em;font-weight:800;color:var(--set-ink);}
+.settings-overlay .settings-v2-hero-sub{margin-top:8px;font-size:13px;line-height:1.5;color:var(--set-muted);}
+.settings-overlay .settings-v2-hero-orb{width:50px;height:50px;border-radius:16px;background:var(--set-accent-soft);box-shadow:none;color:var(--set-accent);}
+.settings-overlay .settings-v2-hero-orb svg{width:24px;height:24px;}
+.settings-overlay .settings-view-status{background:transparent;border:0;padding:0;color:var(--set-muted);font-size:10px;}
+.settings-overlay .settings-profile-card{padding:16px 18px;border-radius:16px;background:var(--set-card);border:1px solid var(--set-line);box-shadow:none;}
+.settings-overlay .settings-v2-tiles{gap:10px;margin-bottom:23px;}
+.settings-overlay .settings-v2-tile{border:1px solid var(--set-line);border-radius:15px;background:var(--set-card);box-shadow:none;}
+.settings-overlay .settings-v2-tile:hover{background:var(--set-card-hover);border-color:var(--set-line-strong);}
+.settings-overlay .settings-group-card{background:var(--set-card);border:1px solid var(--set-line);border-radius:16px;box-shadow:none;margin-bottom:16px;}
+.settings-overlay .settings-group-head{background:transparent;padding:16px 17px 12px;}
+.settings-overlay .settings-group-body{padding:5px 8px 8px;}
+.settings-overlay .settings-nav-row{padding:13px 10px;}
+@media(max-width:768px){
+ .settings-overlay{padding:0!important;}
+ .settings-overlay .settings-hub{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0;}
+ .settings-overlay .settings-hub-main{grid-template-columns:66px minmax(0,1fr);}
+ .settings-overlay .settings-hub-sidebar{width:auto;height:100%;padding:calc(14px + env(safe-area-inset-top)) 7px 12px;border-right:1px solid var(--set-line);border-bottom:0;}
+ .settings-new-brand{justify-content:center;padding:0 0 18px;}
+ .settings-new-brand-icon{width:38px;height:38px;}
+ .settings-new-brand>span:last-child{display:none;}
+ .settings-overlay .settings-sidebar-profile{display:flex;justify-content:center;padding:4px;border:0;background:transparent;}
+ .settings-overlay .settings-sidebar-user,.settings-overlay .settings-sidebar-chevron,.settings-overlay .settings-sidebar-label,.settings-overlay .settings-sidebar-footer{display:none;}
+ .settings-overlay .settings-hub-nav{flex-direction:column;height:auto;padding:20px 0 0;overflow:visible;}
+ .settings-overlay .settings-hub-nav button{justify-content:center;min-height:48px;padding:6px;}
+ .settings-overlay .settings-nav-text{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;}
+ .settings-workspace-bar{min-height:calc(66px + env(safe-area-inset-top));padding:calc(10px + env(safe-area-inset-top)) 16px 10px;}
+ .settings-overlay .settings-hub-content{padding:25px 16px calc(32px + env(safe-area-inset-bottom));}
+ .settings-overlay .settings-v2-hero{padding-bottom:19px;margin-bottom:19px;}
+ .settings-overlay .settings-v2-hero-title{font-size:24px;}
+ .settings-overlay .settings-v2-hero-orb{width:42px;height:42px;border-radius:13px;}
+}
+
+
+/* Put the close control alongside the account, without a separate header. */
+.sidebar-drawer .drawer-profile-header{display:flex;align-items:center;gap:8px;flex-shrink:0;padding:calc(10px + env(safe-area-inset-top)) 12px 8px;}
+.sidebar-drawer .drawer-profile-header .drawer-profile{flex:1;min-width:0;width:auto;margin:0;}
+.sidebar-drawer .drawer-profile-header .drawer-mobile-close{display:flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;margin:0;cursor:pointer;}
+@media(max-width:768px){.sidebar-drawer .drawer-profile-header{padding:calc(10px + env(safe-area-inset-top)) 10px 8px;}.sidebar-drawer .drawer-profile-header .drawer-profile{width:auto;margin:0;}}
+
+
+/* Close button matches the account card height. */
+.sidebar-drawer .drawer-profile-header{align-items:stretch;}
+.sidebar-drawer .drawer-profile-header .drawer-mobile-close{align-self:stretch;height:auto;min-height:100%;width:52px;flex:0 0 52px;margin:0;border:1px solid var(--drawer-line);border-radius:12px;background:var(--drawer-hover);color:var(--drawer-ink);}
+.sidebar-drawer .drawer-profile-header .drawer-mobile-close svg{width:20px;height:20px;}
+.sidebar-drawer .drawer-profile-header .drawer-mobile-close:hover{background:var(--drawer-active);border-color:var(--drawer-line);}
+
 </style>
 </head>
 <body>
@@ -13942,13 +14049,8 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
   <!-- MAIN DRAWER (opened by the hamburger beside the search box) -->
   <div id="sidebar-drawer-scrim" class="sidebar-drawer-scrim hidden"></div>
   <aside id="sidebar-drawer" class="sidebar-drawer" role="dialog" aria-modal="true" aria-label="Main navigation" aria-hidden="true">
-    <header class="drawer-head drawer-mobile-head">
-      <button type="button" class="drawer-mobile-close" id="drawer-mobile-close" aria-label="Close main menu">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg>
-      </button>
-    </header>
-
-    <button type="button" class="drawer-profile" id="drawer-profile-btn" aria-label="Open your profile">
+    <div class="drawer-profile-header">
+      <button type="button" class="drawer-profile" id="drawer-profile-btn" aria-label="Open your profile">
       <span class="drawer-avatar-shell">
         <span class="drawer-avatar" id="drawer-avatar"></span>
         <span class="drawer-online-dot" aria-hidden="true"></span>
@@ -13961,6 +14063,10 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
       </span>
     </button>
+      <button type="button" class="drawer-mobile-close" id="drawer-mobile-close" aria-label="Close main menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg>
+      </button>
+    </div>
 
     <div class="drawer-accounts" id="drawer-accounts"></div>
     <nav class="drawer-nav" id="drawer-nav" aria-label="Main menu navigation"></nav>
@@ -17388,6 +17494,7 @@ function restoreDraftForActiveChat() {
   if (typeof syncMessageComposer === 'function') syncMessageComposer();
 }
 
+const healedDeclinedChats = new Set();
 function listenToChatsList() {
   const q = db.collection('chats').where('participants','array-contains', currentUser.uid);
   const gq = db.collection('groups').where('members','array-contains', currentUser.uid);
@@ -17402,7 +17509,19 @@ function listenToChatsList() {
       const partnerUid = (chat.participants||[]).find(id => id !== currentUser.uid);
       const partner = partnerUid && partnerCache[partnerUid];
       if (!partner) return;
-      if (chat.deletedBy && chat.deletedBy[currentUser.uid]) return;
+      if (chat.deletedBy && chat.deletedBy[currentUser.uid]) {
+        // A declined message request must stay reachable so the person who
+        // declined can reopen the chat and restore it (also heals flags
+        // written by older builds).
+        if (chat.reqState === 'declined') {
+          if (!healedDeclinedChats.has(doc.id)) {
+            healedDeclinedChats.add(doc.id);
+            db.collection('chats').doc(doc.id).update({ [`deletedBy.${currentUser.uid}`]: false }).catch(() => {});
+          }
+        } else {
+          return;
+        }
+      }
       allItems.push({ type:'private', chatId:doc.id, chat, partner, ts: chat.lastMessageAt });
     });
     groupDocs.forEach(doc => {
@@ -17772,7 +17891,8 @@ function updateMessageRequestUI(d) {
   if (st === 'declined' && mine) {
     banner.style.display = 'flex';
     banner.innerHTML = icon + '<span class="request-banner-copy"><strong>' + esc('Request declined') + '</strong><span>' + esc(partnerName + ' declined your message request. Send a message to ask again.') + '</span></span>';
-    restoreForm();
+    if (d && d.deletedBy && d.deletedBy[currentUser.uid]) db.collection('chats').doc(activeChatId).update({ [`deletedBy.${currentUser.uid}`]: false }).catch(() => {});
+    if (!(partnerDoc && partnerDoc.banned)) messageForm.style.display = 'flex';
     return;
   }
   if (st === 'declined' && !mine) {
@@ -17788,7 +17908,8 @@ function updateMessageRequestUI(d) {
         showToast('Chat restored — you can message again');
       } catch (err) { showToast('Could not restore chat: ' + friendlyError(err)); restoreBtn.disabled = false; }
     });
-    restoreForm();
+    if (d && d.deletedBy && d.deletedBy[currentUser.uid]) db.collection('chats').doc(activeChatId).update({ [`deletedBy.${currentUser.uid}`]: false }).catch(() => {});
+    if (!(partnerDoc && partnerDoc.banned)) messageForm.style.display = 'flex';
     return;
   }
   banner.style.display = 'none';
@@ -21038,12 +21159,12 @@ messageForm.addEventListener('submit', async e => {
     // Message requests: while a stranger who requires requests has not
     // accepted yet, the first message is held as the request itself.
     let requestPatch = null;
-    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+    if (!activeChatIsGroup && activeChatPartner) {
       const gateSnap = await ref.get();
       const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
       if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
-      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
-      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false, [`deletedBy.${currentUser.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted', [`deletedBy.${currentUser.uid}`]: false };
     }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
@@ -21688,12 +21809,12 @@ async function doSendFile(file, caption, startTime, endTime) {
     // Message requests: while a stranger who requires requests has not
     // accepted yet, the first message is held as the request itself.
     let requestPatch = null;
-    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+    if (!activeChatIsGroup && activeChatPartner) {
       const gateSnap = await ref.get();
       const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
       if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
-      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
-      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false, [`deletedBy.${currentUser.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted', [`deletedBy.${currentUser.uid}`]: false };
     }
     // I already have this file locally, so never hide my own upload behind a
     // download button.
@@ -26150,12 +26271,12 @@ async function uploadAndSendVoice(audioBlob, duration) {
     // Message requests: while a stranger who requires requests has not
     // accepted yet, the first message is held as the request itself.
     let requestPatch = null;
-    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+    if (!activeChatIsGroup && activeChatPartner) {
       const gateSnap = await ref.get();
       const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
       if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
-      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
-      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false, [`deletedBy.${currentUser.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted', [`deletedBy.${currentUser.uid}`]: false };
     }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
@@ -26580,12 +26701,12 @@ async function sendGif(gifData) {
     // Message requests: while a stranger who requires requests has not
     // accepted yet, the first message is held as the request itself.
     let requestPatch = null;
-    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+    if (!activeChatIsGroup && activeChatPartner) {
       const gateSnap = await ref.get();
       const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
       if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
-      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
-      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false, [`deletedBy.${currentUser.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted', [`deletedBy.${currentUser.uid}`]: false };
     }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
@@ -26772,7 +26893,7 @@ function buildSchedulePicker() {
     if (!activeChatId) { showToast('Open a chat first'); return; }
     if (!activeChatIsGroup && isBlockedEitherWay(activeChatPartner)) { showToast('You cannot message this user'); return; }
     if (activeChatIsChannel && !canPostInActiveChat()) { showToast('Only admins and publishers can post in this channel'); return; }
-    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+    if (!activeChatIsGroup && activeChatPartner) {
       const gateSnap = await db.collection('chats').doc(activeChatId).get();
       const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
       if (!act.proceed || act.setPending) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
@@ -27729,12 +27850,12 @@ async function sendArticleMessage() {
     // Message requests: while a stranger who requires requests has not
     // accepted yet, the first message is held as the request itself.
     let requestPatch = null;
-    if (!activeChatIsGroup && activeChatPartner && activeChatPartner.requireMsgRequest) {
+    if (!activeChatIsGroup && activeChatPartner) {
       const gateSnap = await ref.get();
       const act = computeMessageRequestAction(gateSnap.exists ? gateSnap.data() : {}, activeChatPartner, currentUser.uid);
       if (!act.proceed) { showToast('Waiting for ' + (activeChatPartner.username || 'them') + ' to accept your message request.'); return; }
-      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false };
-      else if (act.markAccepted) requestPatch = { reqState: 'accepted' };
+      if (act.setPending) requestPatch = { reqState: 'pending', reqBy: currentUser.uid, [`deletedBy.${activeChatPartner.uid}`]: false, [`deletedBy.${currentUser.uid}`]: false };
+      else if (act.markAccepted) requestPatch = { reqState: 'accepted', [`deletedBy.${currentUser.uid}`]: false };
     }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
@@ -28582,7 +28703,7 @@ function showSettingsHub(options = {}) {
   overlay.id = 'active-modal'; overlay.className = 'modal-overlay settings-overlay';
   const hub = document.createElement('section');
   hub.className = 'settings-hub'; hub.setAttribute('role','dialog'); hub.setAttribute('aria-modal','true'); hub.setAttribute('aria-label','Settings');
-  hub.innerHTML = `<header class="settings-hub-header"><span class="settings-hub-mark">${settingsV2Icon('gearSpark',20)}</span><div class="settings-hub-heading"><strong>Settings</strong><small>Appearance, privacy and app preferences</small></div><button type="button" class="settings-panel-close" id="settings-hub-close" title="Close settings" aria-label="Close settings">${settingsHubIcon('close',20)}</button></header><div class="settings-hub-main"><aside class="settings-hub-sidebar"><button type="button" class="settings-sidebar-profile" id="settings-sidebar-profile"><span class="settings-sidebar-avatar" id="settings-sidebar-avatar"></span><span class="settings-sidebar-user"><strong id="settings-sidebar-name">Your profile</strong><span>View and edit profile</span></span><span class="settings-sidebar-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></span></button><div class="settings-sidebar-label">Preferences</div><nav class="settings-hub-nav" aria-label="Settings sections"></nav><div class="settings-sidebar-footer"><b>Avenix Messenger</b><span>${AVENIX_MESSENGER_VERSION} · ${AVENIX_BUILD_LABEL}</span></div></aside><main class="settings-hub-content" tabindex="-1"></main></div>`;
+  hub.innerHTML = `<div class="settings-hub-main"><aside class="settings-hub-sidebar"><button type="button" class="settings-sidebar-profile" id="settings-sidebar-profile"><span class="settings-sidebar-avatar" id="settings-sidebar-avatar"></span><span class="settings-sidebar-user"><strong id="settings-sidebar-name">Your profile</strong><span>Manage your account</span></span><span class="settings-sidebar-chevron">${settingsHubIcon('chevronRight',14)}</span></button><div class="settings-sidebar-label">WORKSPACE</div><nav class="settings-hub-nav" aria-label="Settings sections"></nav><div class="settings-sidebar-footer"><b>Avenix Messenger</b><span>${AVENIX_MESSENGER_VERSION} · ${AVENIX_BUILD_LABEL}</span></div></aside><div class="settings-workspace"><header class="settings-workspace-bar"><div><span class="settings-workspace-crumb">YOUR WORKSPACE</span><strong id="settings-current-section">General</strong></div><button type="button" class="settings-panel-close" id="settings-hub-close" title="Close settings" aria-label="Close settings">${settingsHubIcon('close',20)}</button></header><main class="settings-hub-content" tabindex="-1"></main></div></div>`;
   overlay.appendChild(hub); document.getElementById('modal-container').appendChild(overlay);
   const sidebarAvatar = hub.querySelector('#settings-sidebar-avatar');
   const sidebarName = hub.querySelector('#settings-sidebar-name');
@@ -28592,22 +28713,22 @@ function showSettingsHub(options = {}) {
   hub.querySelector('#settings-sidebar-profile').addEventListener('click', () => settingsOpenNext(showMyProfile));
   const nav = hub.querySelector('.settings-hub-nav'); const content = hub.querySelector('.settings-hub-content');
   const sections = [
-    { id:'settings', label:'General', icon:'grid' },
-    { id:'customize', label:'Appearance', icon:'roller' },
-    { id:'advanced', label:'Advanced', icon:'tool' },
-    { id:'about', label:'About', icon:'infoDot' }
+    { id:'settings', label:'General', icon:'sliders' },
+    { id:'customize', label:'Appearance', icon:'palette' },
+    { id:'advanced', label:'Advanced', icon:'advanced' },
+    { id:'about', label:'About', icon:'info' }
   ];
   // This tab is intentionally created only for the registered messenger owner.
-  if (hasMessengerOwnerAccess()) sections.splice(3, 0, { id:'owner', label:'Owner panel', icon:'crownNew' });
+  if (hasMessengerOwnerAccess()) sections.splice(3, 0, { id:'owner', label:'Owner panel', icon:'crown' });
   function navButton(section) {
-    const button=document.createElement('button'); button.type='button'; button.dataset.view=section.id; button.innerHTML=settingsV2Icon(section.icon,17)+`<span>${section.label}</span>`; button.addEventListener('click',()=>activate(section.id)); nav.appendChild(button);
+    const button=document.createElement('button'); button.type='button'; button.dataset.view=section.id; button.setAttribute('aria-label', section.label); button.title=section.label; button.innerHTML=`<span class="settings-nav-symbol">${settingsHubIcon(section.icon,19)}</span><span class="settings-nav-text">${section.label}</span>`; button.addEventListener('click',()=>activate(section.id)); nav.appendChild(button);
   }
   sections.forEach(navButton);
   // Render the active tab into content with a v2 hero heading.
   function heading(title, description, iconName) {
     const hero = document.createElement("div");
     hero.className = "settings-v2-hero";
-    hero.innerHTML = `<div class="settings-v2-hero-copy"><div class="settings-v2-hero-title">${escapeHtml(title)}</div><div class="settings-v2-hero-sub">${escapeHtml(description)}</div><span class="settings-view-status">Saved on this device</span></div><span class="settings-v2-hero-orb" aria-hidden="true">${settingsV2Icon(iconName || "gearSpark", 30)}</span>`;
+    hero.innerHTML = `<div class="settings-v2-hero-copy"><div class="settings-v2-hero-title">${escapeHtml(title)}</div><div class="settings-v2-hero-sub">${escapeHtml(description)}</div><span class="settings-view-status">Saved on this device</span></div><span class="settings-v2-hero-orb" aria-hidden="true">${iconName === "gearSpark" ? settingsHubIcon("sliders", 26) : settingsV2Icon(iconName || "gearSpark", 30)}</span>`;
     content.appendChild(hero);
   }
 
@@ -28962,7 +29083,9 @@ function showSettingsHub(options = {}) {
     navRow(statusBody, 'refresh', 'blue', 'Release channel', 'You are on the beta release channel with the latest interface features.', () => showToast('Version check complete — no update required.'), 'Check updates');
   }
   function activate(view) {
-    nav.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.view===view)); content.replaceChildren();
+    const selectedSection = sections.find(section => section.id === view);
+    hub.querySelector('#settings-current-section').textContent = selectedSection ? selectedSection.label : 'About';
+    nav.querySelectorAll('button').forEach(b=>(b.classList.toggle('active',b.dataset.view===view), b.setAttribute('aria-current', b.dataset.view===view ? 'page' : 'false'))); content.replaceChildren();
     if (view==='customize') renderCustomize(); else if (view==='settings') renderSettings(); else if (view==='owner' && hasMessengerOwnerAccess()) renderOwner(); else if (view==='advanced') renderAdvanced(); else renderAbout();
     content.scrollTop=0;
   }
@@ -30003,5 +30126,5 @@ document.addEventListener('visibilitychange', () => {
   }, 6000);
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67fe32c2b45e688',t:'MTc5Njk0Mzg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67fe32c2b45e688',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687736e5c79eca1',t:'MTc5NzAyMzE2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687736e5c79eca1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687a45cdc09522b',t:'MTc5NzAyNTE2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687a45cdc09522b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
