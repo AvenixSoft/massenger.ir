@@ -1,7 +1,7 @@
 // Avenix Messenger Service Worker
 // Fixed: never intercept or cache Supabase Auth/REST/Realtime or Cloudinary API requests
 
-const CACHE_NAME = 'avenix-cache-v20261208';
+const CACHE_NAME = 'avenix-cache-v20261215';
 const OFFLINE_URL = 'index.html';
 
 const STATIC_DESTINATIONS = new Set(['style', 'script', 'image', 'font', 'manifest']);
@@ -148,6 +148,40 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
+});
+
+/* ===== Web Push (added) — fires when a push arrives from the send-push
+   Edge Function while the app is closed or backgrounded. Uses the same
+   notification tag as the in-page path so the OS deduplicates them. ===== */
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Avenix Messenger',
+    body: 'You have a new message',
+    chatId: '',
+    chatType: 'private'
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = Object.assign(payload, parsed || {});
+    }
+  } catch (_) {
+    try { if (event.data) payload.body = event.data.text(); } catch (__) {}
+  }
+  event.waitUntil(
+    self.registration.showNotification(String(payload.title || 'Avenix Messenger'), {
+      body: String(payload.body || 'You have a new message'),
+      icon: '2.png',
+      badge: '2.png',
+      tag: 'avenix-chat-' + (payload.chatId || 'general'),
+      renotify: true,
+      data: {
+        chatId: String(payload.chatId || ''),
+        chatType: String(payload.chatType || 'private'),
+        url: './'
+      }
+    })
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {
