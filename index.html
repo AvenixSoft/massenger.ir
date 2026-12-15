@@ -16796,6 +16796,8 @@ auth.onAuthStateChanged(async user => {
     try { startSystemNotificationListeners(); } catch (e) { console.warn('startSystemNotificationListeners failed:', e); }
     try { listenToAvenixNotifications(); } catch (e) { console.warn('listenToAvenixNotifications failed:', e); }
     try { startAppBroadcastListeners(); } catch (e) { console.warn('startAppBroadcastListeners failed:', e); }
+    if (systemNotificationsEnabled()) { try { ensureWebPushSubscription(); } catch (_) {} }
+    try { maybeSendOwnerDailyReport(); } catch (_) {}
     Promise.resolve().then(() => checkAvenixWelcome()).catch(() => {});
 
     // Avoid spamming a new login notification on every single page refresh of the same browser tab session
@@ -18688,6 +18690,11 @@ let isAvenixView = false;
 let unsubAvenixMessages = null;
 let avenixUnreadCount = 0;
 let lastSeenAvenixMsgId = null;
+/* Plain cache of the latest avenixNotifications docs (newest first),
+   refreshed by the realtime listener. openAvenixChatView paints from it
+   immediately so the view is never empty while the one-shot .get() is in
+   flight — or if that .get() fails/comes back empty. */
+let avenixCachedDocs = null;
 
 // Notification icons
 function notifIcon(type) {
@@ -18699,6 +18706,8 @@ function notifIcon(type) {
     sessionend: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
     welcome: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
     password: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+    daily: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M21 20H3"/></svg>`,
+
     service: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>`
   };
   return icons[type] || icons.login;
@@ -18719,8 +18728,10 @@ async function addAvenixNotification({ title, body, type, meta, priority, broadc
     };
     if (broadcastId) notifData.broadcastId = broadcastId;
     await db.collection('users').doc(currentUser.uid).collection('avenixNotifications').add(notifData);
+    return true;
   } catch (err) {
     console.warn('Failed to add Avenix notification:', err);
+    return false;
   }
 }
 
@@ -18734,6 +18745,10 @@ function listenToAvenixNotifications() {
     .orderBy('createdAt', 'desc')
     .limit(50)
     .onSnapshot(snap => {
+      // Keep a plain cache of what the listener sees (the same docs that
+      // drive the sidebar preview/badge) so the opened view can render
+      // from it even if the view's one-shot fetch misbehaves.
+      try { avenixCachedDocs = snap.docs.map(d => ({ id: d.id, data: d.data() })); } catch (_) {}
       if (snap.empty) {
         avenixNotifPreview.textContent = 'Notifications from Avenix';
         avenixUnreadBadge.classList.add('hidden');
@@ -18757,7 +18772,7 @@ function listenToAvenixNotifications() {
       snap.docs.forEach(doc => {
         const data = doc.data();
         if (!latestMsg) latestMsg = data;
-        const msgTs = data.createdAt ? data.createdAt.toMillis() : 0;
+        const msgTs = reportTimestampMs(data.createdAt);
         if (msgTs > lastReadTs) unread++;
       });
 
@@ -18874,16 +18889,33 @@ function openAvenixChatView() {
   currentChatMessages = [];
   resetMessagesScrollState();
 
-  // Fetch and render
+  // Paint immediately from the realtime listener's cache — the sidebar
+  // preview already proves the listener sees these docs, so the opened
+  // view must never sit empty while the one-shot refresh below is in
+  // flight (or if it fails / comes back empty).
+  const cachedForView = (avenixCachedDocs || []).slice().reverse();
+  if (cachedForView.length) {
+    renderAvenixMessagesFromSnapshot({ docs: cachedForView, empty: false });
+  }
+
+  // Refresh from the server; only overwrite the cached paint when the
+  // fetch actually returned documents.
   db.collection('users').doc(currentUser.uid)
     .collection('avenixNotifications')
     .orderBy('createdAt', 'asc')
     .limit(100)
     .get()
     .then(snap => {
-      renderAvenixMessagesFromSnapshot({ docs: snap.docs, empty: snap.empty });
+      if (snap && !snap.empty && snap.docs && snap.docs.length) {
+        renderAvenixMessagesFromSnapshot({ docs: snap.docs, empty: false });
+      } else if (!cachedForView.length) {
+        renderAvenixMessagesFromSnapshot({ docs: [], empty: true });
+      }
     })
-    .catch(err => console.error('Avenix fetch error:', err));
+    .catch(err => {
+      console.error('Avenix fetch error:', err);
+      if (!cachedForView.length) renderAvenixMessagesFromSnapshot({ docs: [], empty: true });
+    });
 }
 
 function renderAvenixMessagesFromSnapshot(snap) {
@@ -18903,8 +18935,16 @@ function renderAvenixMessagesFromSnapshot(snap) {
 
   let lastDate = '';
   docs.forEach(doc => {
-    const msg = doc.data();
-    const ts = msg.createdAt ? msg.createdAt.toDate() : new Date();
+    // Real snapshots expose data() as a function; the listener cache holds
+    // plain {id, data} objects. One malformed doc must never blank the
+    // whole list, so each row renders inside its own guard.
+    let msg, ts;
+    try {
+      msg = typeof doc.data === 'function' ? doc.data() : (doc.data || {});
+      ts = (msg.createdAt && typeof msg.createdAt.toDate === 'function')
+        ? msg.createdAt.toDate()
+        : new Date(reportTimestampMs(msg.createdAt) || Date.now());
+    } catch (_) { return; }
 
     // Date separator
     const dateStr = ts.toLocaleDateString([], { year:'numeric', month:'short', day:'numeric' });
@@ -21233,6 +21273,18 @@ messageForm.addEventListener('submit', async e => {
     }
     if (requestPatch) Object.assign(updateData, requestPatch);
     await ref.update(updateData);
+    // Web Push: ping recipients (silent no-op until Web Push is configured)
+    try {
+      const pushUids = activeChatIsGroup
+        ? ((activeChatPartner && activeChatPartner.members) || []).filter(function (u) { return u !== currentUser.uid; })
+        : ((activeChatPartner && activeChatPartner.uid) ? [activeChatPartner.uid] : []);
+      if (pushUids.length) {
+        const pushTitle = activeChatIsGroup
+          ? ((activeChatPartner && activeChatPartner.name) || 'Group')
+          : ((currentUserData && currentUserData.username) || 'New message');
+        firePushToRecipients(pushUids, pushTitle, text, activeChatId, activeChatIsGroup ? 'group' : 'private');
+      }
+    } catch (_) {}
   } catch(err) { alert('Failed to send: ' + friendlyError(err)); }
 });
 
@@ -28295,22 +28347,22 @@ function handleIncomingServiceBroadcast(data) {
   const seenKey = 'avenixSeenServiceBroadcast_' + currentUser.uid;
   try {
     if (localStorage.getItem(seenKey) === data.messageId) return;
-    localStorage.setItem(seenKey, data.messageId);
   } catch (_) {}
   const title = String(data.title || 'Service message');
   const sender = String(data.senderName || '').trim();
+  const meta = (sender ? 'From ' + sender + ' · ' : 'Avenix Service · ') + new Date().toLocaleString();
+  showServiceBanner({ title, body, meta });
+  // Only mark the broadcast as seen AFTER the notification write lands —
+  // a failed write is retried on the next load instead of vanishing.
   addAvenixNotification({
     title,
     body,
     type: 'service',
-    meta: (sender ? 'From ' + sender + ' · ' : 'Avenix Service · ') + new Date().toLocaleString(),
+    meta,
     priority: 'normal',
     broadcastId: data.messageId
-  });
-  showServiceBanner({
-    title,
-    body,
-    meta: (sender ? 'From ' + sender + ' · ' : 'Avenix Service · ') + new Date().toLocaleString()
+  }).then(saved => {
+    if (saved) { try { localStorage.setItem(seenKey, data.messageId); } catch (_) {} }
   });
   try { displaySystemNotification({ title, body, chatId: 'service', force: false }); } catch (_) {}
 }
@@ -29074,6 +29126,10 @@ function showSettingsHub(options = {}) {
         activate('settings');
       }, systemNotificationPreviewEnabled() ? 'Hide text' : 'Show text');
       navRow(notifBody, 'checkCircle', 'green', 'Send a test notification', 'Verify that your device can display Avenix notifications.', sendNotificationTest, 'Send test');
+      navRow(notifBody, 'globe', 'blue', 'Push when app is closed', 'Deliver notifications even after the browser or app is closed.', async () => {
+        const ok = await ensureWebPushSubscription();
+        showToast(ok ? 'Push notifications ready for this device' : 'Push is not configured yet — see PUSH_SETUP.md (VAPID key + send-push function)');
+      }, 'Enable');
       navRow(notifBody, 'bellOff', 'violet', 'Mentions only', mentionsOnlyNotifications() ? 'Groups and channels notify only when you are @mentioned.' : 'Group and channel messages can notify you normally.', () => {
         try { localStorage.setItem(AVENIX_MENTIONS_ONLY_KEY, mentionsOnlyNotifications() ? 'false' : 'true'); } catch (_) {}
         activate('settings');
@@ -29094,6 +29150,7 @@ function showSettingsHub(options = {}) {
         cb.disabled = false;
       }
     });
+    navRow(msgBody, 'moon', 'violet', 'Vacation auto-reply', 'Automatically answer new messages while you are away.', () => settingsOpenNext(showVacationSettingsModal), 'Set up');
   }
 
   function renderOwner() {
@@ -29129,6 +29186,8 @@ function showSettingsHub(options = {}) {
     reportsCard.addEventListener('click', () => settingsOpenNext(showOwnerReportsInboxModal));
     actions.appendChild(reportsCard);
     refreshOwnerReportsBadge();
+    addAction('gauge', 'Daily report', 'Send yourself the automatic daily activity summary now.', () => { generateOwnerDailyReport(true); });
+    addAction('bellOff', 'Spam filter', 'Auto-flag (and optionally delete) spam straight into the inbox.', () => settingsOpenNext(showSpamFilterModal));
     addAction('user', 'User moderation', 'Search users, manage gold ticks and account bans.', () => settingsOpenNext(showOwnerUserModerationModal));
     addAction('crown', 'Channel moderation', 'Manage verified channels and channel bans.', () => settingsOpenNext(showOwnerChannelModerationModal));
     addAction('info', 'Refresh owner status', 'Verify that this device is still the active owner account.', async () => { await getAppOwnerInfo(true); activate('owner'); showToast('Owner status refreshed'); });
@@ -30509,6 +30568,7 @@ async function setSystemNotificationsEnabled(enabled) {
   if (!notificationsSupported()) { showToast('This browser does not support system notifications'); return false; }
   if (!enabled) {
     localStorage.setItem(AVENIX_NOTIFICATION_ENABLED_KEY, 'false');
+    try { removeWebPushSubscription(); } catch (_) {}
     showToast('System notifications turned off');
     return false;
   }
@@ -30521,6 +30581,7 @@ async function setSystemNotificationsEnabled(enabled) {
     if (permission === 'granted') {
       localStorage.setItem(AVENIX_NOTIFICATION_ENABLED_KEY, 'true');
       localStorage.setItem(AVENIX_NOTIFICATION_PREVIEW_KEY, 'true');
+      try { ensureWebPushSubscription(); } catch (_) {}
       showToast('System notifications are on');
       return true;
     }
@@ -30567,6 +30628,517 @@ function stopSystemNotificationListeners() {
   if (systemNotificationUnreadState && typeof systemNotificationUnreadState.clear === 'function') systemNotificationUnreadState.clear();
   else systemNotificationUnreadState = new Map();
 }
+/* ===== WEB PUSH + VACATION AUTO-REPLY + SPAM FILTER + DAILY REPORT ===== */
+
+/* ---------- Web Push: notifications while the app is closed ---------- */
+const AVENIX_VAPID_PUBLIC_KEY = ''; // paste your VAPID public key here (see PUSH_SETUP.md)
+const AVENIX_VAPID_KEY_LS = 'avenixVapidPublicKey';
+let vapidKeyCache = { key: null, at: 0 };
+
+async function getVapidPublicKey() {
+  const now = Date.now();
+  if (vapidKeyCache.key && now - vapidKeyCache.at < 3600000) return vapidKeyCache.key;
+  let key = AVENIX_VAPID_PUBLIC_KEY.trim();
+  if (!key) {
+    try { key = String(localStorage.getItem(AVENIX_VAPID_KEY_LS) || '').trim(); } catch (_) {}
+  }
+  if (!key) {
+    try {
+      const snap = await db.collection('config').doc('vapidPublicKey').get();
+      if (snap.exists) {
+        const d = snap.data() || {};
+        key = String(d.publicKey || d.key || '').trim();
+        if (key) { try { localStorage.setItem(AVENIX_VAPID_KEY_LS, key); } catch (_) {} }
+      }
+    } catch (_) {}
+  }
+  if (key) { vapidKeyCache = { key: key, at: now }; return key; }
+  return null;
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) output[i] = raw.charCodeAt(i);
+  return output;
+}
+
+async function ensureWebPushSubscription() {
+  try {
+    if (!('PushManager' in window) || !('serviceWorker' in navigator)) return false;
+    if (!systemNotificationsEnabled()) return false;
+    if (!supabaseClient || !supabaseClient.from) return false;
+    const key = await getVapidPublicKey();
+    if (!key) return false;
+    const reg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('SW timeout')), 2500))
+    ]);
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+    }
+    const json = sub.toJSON();
+    if (!json || !json.endpoint || !json.keys) return false;
+    const result = await supabaseClient.from('push_subscriptions').upsert({
+      user_id: currentUser.uid,
+      endpoint: json.endpoint,
+      p256dh: json.keys.p256dh,
+      auth: json.keys.auth,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'endpoint' });
+    if (result && result.error) throw result.error;
+    return true;
+  } catch (err) {
+    console.warn('ensureWebPushSubscription failed:', err);
+    return false;
+  }
+}
+
+async function removeWebPushSubscription() {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return;
+    const endpoint = sub.toJSON().endpoint;
+    await sub.unsubscribe();
+    if (supabaseClient && supabaseClient.from && endpoint) {
+      await supabaseClient.from('push_subscriptions').delete().eq('endpoint', endpoint);
+    }
+  } catch (_) {}
+}
+
+/* Fire-and-forget push to recipients — silent no-op until Web Push is set up. */
+async function firePushToRecipients(uids, title, body, chatId, chatType) {
+  try {
+    if (!Array.isArray(uids) || !uids.length) return;
+    if (!supabaseClient || !supabaseClient.functions) return;
+    const key = await getVapidPublicKey();
+    if (!key) return;
+    await supabaseClient.functions.invoke('send-push', {
+      body: {
+        uids: uids.slice(0, 500),
+        title: String(title || 'Avenix Messenger').slice(0, 80),
+        body: String(body || '').slice(0, 180),
+        chatId: String(chatId || ''),
+        chatType: String(chatType || 'private')
+      }
+    });
+  } catch (_) {}
+}
+
+/* ---------- Vacation auto-reply ---------- */
+let vacationStateCache = { at: 0, data: null };
+
+async function getMyVacationState(force) {
+  const now = Date.now();
+  if (!force && vacationStateCache.data && now - vacationStateCache.at < 60000) return vacationStateCache.data;
+  if (!currentUser) return null;
+  try {
+    const snap = await db.collection('users').doc(currentUser.uid).get();
+    const v = (snap.exists ? (snap.data() || {}).vacation : null) || null;
+    vacationStateCache = { at: now, data: v };
+    return v;
+  } catch (_) {
+    return vacationStateCache.data;
+  }
+}
+
+function showVacationSettingsModal() {
+  if (!currentUser) { showToast('Sign in first'); return; }
+  const modal = createModal('Vacation auto-reply');
+  const body = modal.querySelector('.modal-body');
+  const footer = modal.querySelector('.modal-footer');
+  const hint = document.createElement('p');
+  hint.style.cssText = 'font-size:12.5px;color:var(--text-secondary);line-height:1.6;margin-bottom:14px;';
+  hint.textContent = 'While active, people who message you get one automatic reply per day. Groups and channels are never auto-replied to.';
+  body.appendChild(hint);
+
+  const inputStyle = 'width:100%;padding:10px 12px;border-radius:11px;border:1.5px solid var(--border);background:var(--surface2);color:var(--text-primary);font-size:14px;font-family:inherit;outline:none;';
+
+  const activeLabel = document.createElement('label');
+  activeLabel.style.cssText = 'display:flex;align-items:center;gap:9px;margin-bottom:13px;cursor:pointer;font-size:13.5px;font-weight:650;color:var(--text-primary);';
+  const activeCb = document.createElement('input');
+  activeCb.type = 'checkbox';
+  activeCb.style.cssText = 'width:17px;height:17px;accent-color:var(--primary);cursor:pointer;';
+  const activeText = document.createElement('span');
+  activeText.textContent = 'Turn on vacation auto-reply';
+  activeLabel.append(activeCb, activeText);
+  body.appendChild(activeLabel);
+
+  const msgLabel = document.createElement('div');
+  msgLabel.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;';
+  msgLabel.textContent = 'Auto-reply message';
+  const msgArea = document.createElement('textarea');
+  msgArea.rows = 4;
+  msgArea.maxLength = 500;
+  msgArea.style.cssText = inputStyle + 'resize:vertical;min-height:92px;line-height:1.55;';
+  msgArea.placeholder = "Hi! I'm away right now and will reply later.";
+  body.append(msgLabel, msgArea);
+
+  const err = document.createElement('div');
+  err.style.cssText = 'color:var(--error);font-size:12.5px;margin-top:8px;min-height:16px;';
+  body.appendChild(err);
+
+  getMyVacationState(true).then(function (v) {
+    activeCb.checked = !!(v && v.active);
+    msgArea.value = (v && v.message) || '';
+  });
+
+  const save = document.createElement('button');
+  save.className = 'btn-full';
+  save.style.cssText = 'background:var(--primary);color:#fff;padding:12px;border-radius:11px;border:none;font-size:14px;font-weight:700;cursor:pointer;';
+  save.textContent = 'Save';
+  save.addEventListener('click', async function () {
+    const message = msgArea.value.trim();
+    if (activeCb.checked && message.length < 3) { err.textContent = 'Write the auto-reply message first.'; return; }
+    save.disabled = true;
+    save.textContent = 'Saving…';
+    try {
+      const current = (await getMyVacationState(true)) || {};
+      const vacation = {
+        active: activeCb.checked,
+        message: message.slice(0, 500),
+        lastReplies: current.lastReplies || {},
+        updatedAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
+      };
+      await db.collection('users').doc(currentUser.uid).update({ vacation: vacation });
+      if (currentUserData) currentUserData.vacation = vacation;
+      vacationStateCache = { at: Date.now(), data: vacation };
+      closeModal();
+      showToast(vacation.active ? 'Vacation auto-reply is on' : 'Vacation auto-reply turned off');
+    } catch (e2) {
+      err.textContent = 'Could not save: ' + friendlyError(e2);
+      save.disabled = false;
+      save.textContent = 'Save';
+    }
+  });
+  footer.appendChild(save);
+
+  const cancel = document.createElement('button');
+  cancel.className = 'btn-full';
+  cancel.style.cssText = 'background:var(--surface2);color:var(--text-secondary);padding:11px;border-radius:11px;border:none;font-size:14px;font-weight:600;cursor:pointer;';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', closeModal);
+  footer.appendChild(cancel);
+}
+
+async function maybeSendVacationReply(chatId, chatData, msg) {
+  try {
+    if (!currentUser || !msg || !msg.senderId || msg.senderId === currentUser.uid) return;
+    if (msg.autoReply) return;
+    if (chatData && chatData.reqState === 'pending') return; // message request still in review
+    const v = await getMyVacationState();
+    if (!v || !v.active) return;
+    const replyText = String(v.message || '').trim();
+    if (!replyText) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const lastReplies = v.lastReplies || {};
+    if (lastReplies[msg.senderId] === today) return;
+
+    const msgData = {
+      text: replyText,
+      senderId: currentUser.uid,
+      senderUsername: currentUserData.username,
+      senderVerifiedGold: !!(currentUserData && currentUserData.verifiedGold),
+      createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
+      type: 'text',
+      category: 'general',
+      autoReply: true
+    };
+    await db.collection('chats').doc(chatId).collection('messages').add(msgData);
+    await db.collection('chats').doc(chatId).update({
+      lastMessage: replyText.slice(0, 400),
+      lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
+      ['unreadCounts.' + msg.senderId]: supabaseCompat.firestore.FieldValue.increment(1)
+    });
+    // Remember we already replied to this person today
+    lastReplies[msg.senderId] = today;
+    const nextVacation = Object.assign({}, v, { lastReplies: lastReplies, updatedAt: supabaseCompat.firestore.FieldValue.serverTimestamp() });
+    vacationStateCache = { at: Date.now(), data: nextVacation };
+    if (currentUserData) currentUserData.vacation = nextVacation;
+    db.collection('users').doc(currentUser.uid).update({ ['vacation.lastReplies.' + msg.senderId]: today }).catch(function () {});
+  } catch (err) {
+    console.warn('vacation auto-reply failed:', err);
+  }
+}
+
+/* ---------- Owner spam filter ---------- */
+let spamFilterCache = { at: 0, data: null };
+
+async function getSpamFilterConfig(force) {
+  const now = Date.now();
+  if (!force && spamFilterCache.data && now - spamFilterCache.at < 60000) return spamFilterCache.data;
+  try {
+    const snap = await db.collection('config').doc('spamFilter').get();
+    const cfg = snap.exists ? (snap.data() || {}) : null;
+    spamFilterCache = { at: now, data: cfg };
+    return cfg;
+  } catch (_) {
+    return spamFilterCache.data;
+  }
+}
+
+function showSpamFilterModal() {
+  if (!hasMessengerOwnerAccess()) { showToast('Owner access is required'); return; }
+  const modal = createModal('Owner · Spam filter');
+  const body = modal.querySelector('.modal-body');
+  const footer = modal.querySelector('.modal-footer');
+  const hint = document.createElement('p');
+  hint.style.cssText = 'font-size:12.5px;color:var(--text-secondary);line-height:1.6;margin-bottom:14px;';
+  hint.textContent = 'Incoming messages that match are auto-flagged into your Reports inbox — optionally deleted for everyone.';
+  body.appendChild(hint);
+
+  const inputStyle = 'width:100%;padding:10px 12px;border-radius:11px;border:1.5px solid var(--border);background:var(--surface2);color:var(--text-primary);font-size:14px;font-family:inherit;outline:none;';
+
+  function checkboxRow(text, checked) {
+    const label = document.createElement('label');
+    label.style.cssText = 'display:flex;align-items:center;gap:9px;margin-bottom:12px;cursor:pointer;font-size:13.5px;font-weight:650;color:var(--text-primary);';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !!checked;
+    cb.style.cssText = 'width:17px;height:17px;accent-color:var(--primary);cursor:pointer;';
+    const span = document.createElement('span');
+    span.textContent = text;
+    label.append(cb, span);
+    body.appendChild(label);
+    return cb;
+  }
+
+  const enabledCb = checkboxRow('Filter enabled', true);
+  const linksCb = checkboxRow('Also block links (http/https)', false);
+
+  const wordsLabel = document.createElement('div');
+  wordsLabel.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;';
+  wordsLabel.textContent = 'Blocked words — one per line';
+  const wordsArea = document.createElement('textarea');
+  wordsArea.rows = 5;
+  wordsArea.style.cssText = inputStyle + 'resize:vertical;min-height:104px;line-height:1.55;font-family:inherit;';
+  wordsArea.placeholder = 'free money\ncheap followers\n...';
+  body.append(wordsLabel, wordsArea);
+
+  const actionLabel = document.createElement('div');
+  actionLabel.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin:4px 0 6px;';
+  actionLabel.textContent = 'When a message matches';
+  const actionSel = document.createElement('select');
+  actionSel.style.cssText = inputStyle + 'cursor:pointer;';
+  [['flag', 'Flag it into the reports inbox only'], ['flag_delete', 'Flag it AND delete the message']].forEach(function (pair) {
+    const o = document.createElement('option');
+    o.value = pair[0];
+    o.textContent = pair[1];
+    actionSel.appendChild(o);
+  });
+  body.append(actionLabel, actionSel);
+
+  const err = document.createElement('div');
+  err.style.cssText = 'color:var(--error);font-size:12.5px;margin-top:8px;min-height:16px;';
+  body.appendChild(err);
+
+  getSpamFilterConfig(true).then(function (cfg) {
+    if (!cfg) return;
+    enabledCb.checked = cfg.enabled !== false;
+    linksCb.checked = !!cfg.blockLinks;
+    wordsArea.value = Array.isArray(cfg.words) ? cfg.words.join('\n') : '';
+    if (cfg.action === 'flag_delete') actionSel.value = 'flag_delete';
+  });
+
+  const save = document.createElement('button');
+  save.className = 'btn-full';
+  save.style.cssText = 'background:var(--primary);color:#fff;padding:12px;border-radius:11px;border:none;font-size:14px;font-weight:700;cursor:pointer;';
+  save.textContent = 'Save filter';
+  save.addEventListener('click', async function () {
+    save.disabled = true;
+    save.textContent = 'Saving…';
+    try {
+      const words = wordsArea.value.split('\n').map(function (w) { return w.trim().toLowerCase(); }).filter(Boolean).slice(0, 300);
+      const action = actionSel.value === 'flag_delete' ? 'flag_delete' : 'flag';
+      await db.collection('config').doc('spamFilter').set({
+        enabled: enabledCb.checked,
+        blockLinks: linksCb.checked,
+        words: words,
+        action: action,
+        updatedBy: currentUser.uid,
+        updatedAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
+      });
+      spamFilterCache = { at: Date.now(), data: { enabled: enabledCb.checked, blockLinks: linksCb.checked, words: words, action: action } };
+      closeModal();
+      showToast('Spam filter saved');
+    } catch (e2) {
+      err.textContent = 'Could not save: ' + friendlyError(e2);
+      save.disabled = false;
+      save.textContent = 'Save filter';
+    }
+  });
+  footer.appendChild(save);
+
+  const cancel = document.createElement('button');
+  cancel.className = 'btn-full';
+  cancel.style.cssText = 'background:var(--surface2);color:var(--text-secondary);padding:11px;border-radius:11px;border:none;font-size:14px;font-weight:600;cursor:pointer;';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', closeModal);
+  footer.appendChild(cancel);
+}
+
+function readRecentlyFlaggedMsgIds() {
+  try { return JSON.parse(localStorage.getItem('avenixFlaggedMsgIds') || '[]'); } catch (_) { return []; }
+}
+
+async function maybeAutoFlagSpam(kind, chatId, msgId, msg) {
+  try {
+    const cfg = await getSpamFilterConfig();
+    if (!cfg || cfg.enabled === false) return;
+    const text = String(msg.text || msg.fileName || '').toLowerCase();
+    if (!text) return;
+    let matched = null;
+    if (cfg.blockLinks && /https?:\/\//.test(text)) matched = 'link';
+    if (!matched && Array.isArray(cfg.words)) {
+      for (let i = 0; i < cfg.words.length; i++) {
+        const w = String(cfg.words[i] || '').trim().toLowerCase();
+        if (w && text.indexOf(w) >= 0) { matched = w; break; }
+      }
+    }
+    if (!matched) return;
+    // Never flag the same message twice
+    const seen = readRecentlyFlaggedMsgIds();
+    if (seen.indexOf(msgId) >= 0) return;
+    seen.push(msgId);
+    try { localStorage.setItem('avenixFlaggedMsgIds', JSON.stringify(seen.slice(-80))); } catch (_) {}
+
+    await db.collection('userReports').add({
+      type: 'message',
+      targetId: msgId,
+      targetLabel: String(msg.senderUsername || 'user').slice(0, 120),
+      targetOwnerId: msg.senderId || null,
+      chatId: chatId,
+      isGroup: kind !== 'private',
+      msgId: msgId,
+      msgSnippet: String(msg.text || msg.fileName || '').slice(0, 240),
+      reason: 'spam',
+      reasonLabel: 'Spam (auto-filtered)',
+      details: 'Auto-flagged by the spam filter · matched: ' + matched,
+      appVersion: (typeof AVENIX_MESSENGER_VERSION !== 'undefined') ? AVENIX_MESSENGER_VERSION : '',
+      status: 'open',
+      reportedBy: null,
+      reportedByName: 'Auto spam filter',
+      createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
+    });
+
+    if (cfg.action === 'flag_delete') {
+      try {
+        const col = kind === 'private' ? 'chats' : 'groups';
+        await db.collection(col).doc(chatId).collection('messages').doc(msgId).delete();
+        refreshLastMessage(chatId, kind !== 'private');
+      } catch (_) {}
+    }
+
+    // At most one owner ping every 5 minutes (flood protection)
+    let lastPing = 0;
+    try { lastPing = Number(localStorage.getItem('avenixAutoReportPing') || 0); } catch (_) {}
+    if (Date.now() - lastPing > 5 * 60 * 1000) {
+      try { localStorage.setItem('avenixAutoReportPing', String(Date.now())); } catch (_) {}
+      notifyOwnerOfReport('spam', 'Auto-filtered · ' + String(msg.text || msg.fileName || '').slice(0, 140));
+    }
+  } catch (err) {
+    console.warn('spam filter failed:', err);
+  }
+}
+
+/* ---------- Incoming-message side effects (vacation + spam) ---------- */
+const sideEffectsInFlight = new Set();
+async function handleIncomingChatSideEffects(kind, doc, data) {
+  try {
+    if (!currentUser || !doc || !doc.exists) return;
+    const chatId = doc.id;
+    if (sideEffectsInFlight.has(chatId)) return;
+    sideEffectsInFlight.add(chatId);
+    try {
+      const col = kind === 'private' ? 'chats' : 'groups';
+      const snap = await db.collection(col).doc(chatId).collection('messages').orderBy('createdAt', 'desc').limit(1).get();
+      if (snap.empty) return;
+      const mdoc = snap.docs[0];
+      const msg = mdoc.data() || {};
+      if (!msg.senderId || msg.senderId === currentUser.uid) return;
+      await maybeAutoFlagSpam(kind, chatId, mdoc.id, msg);
+      if (kind === 'private') await maybeSendVacationReply(chatId, data, msg);
+    } finally {
+      sideEffectsInFlight.delete(chatId);
+    }
+  } catch (err) {
+    console.warn('incoming side effects failed:', err);
+  }
+}
+
+/* ---------- Owner daily report ---------- */
+async function generateOwnerDailyReport(manual) {
+  try {
+    if (!hasMessengerOwnerAccess()) {
+      if (manual) showToast('Owner access is required');
+      return false;
+    }
+    if (!currentUser) return false;
+    const todayKey = new Date().toISOString().slice(0, 10);
+    if (!manual && localStorage.getItem('avenixDailyReportDate_' + currentUser.uid) === todayKey) return false;
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const startMs = todayStart.getTime();
+
+    const results = await Promise.all([
+      db.collection('users').orderBy('createdAt', 'desc').limit(100).get().catch(function () { return null; }),
+      fetchOwnerReportItems().catch(function () { return []; })
+    ]);
+    const usersSnap = results[0];
+    const reportItems = results[1] || [];
+
+    let newUsersToday = 0;
+    if (usersSnap && usersSnap.docs) {
+      usersSnap.docs.forEach(function (d) {
+        const t = reportTimestampMs((d.data() || {}).createdAt);
+        if (t >= startMs) newUsersToday++;
+      });
+    }
+    const openReports = reportItems.filter(function (it) { return isOwnerReportOpenStatus(it.data.status); });
+    const newReportsToday = reportItems.filter(function (it) { return reportTimestampMs(it.data.createdAt) >= startMs; }).length;
+
+    const version = (typeof AVENIX_MESSENGER_VERSION !== 'undefined') ? AVENIX_MESSENGER_VERSION : '';
+    const bodyText =
+      newUsersToday + ' new user(s) today · ' +
+      openReports.length + ' open report(s)' + (newReportsToday ? ' (' + newReportsToday + ' new today)' : '') +
+      (version ? ' · v' + version : '');
+
+    await db.collection('users').doc(currentUser.uid).collection('avenixNotifications').add({
+      title: 'Daily report · ' + new Date().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }),
+      body: bodyText,
+      type: 'daily',
+      meta: 'Automatic summary · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      priority: 'normal',
+      createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
+      readBy: {}
+    });
+    try { localStorage.setItem('avenixDailyReportDate_' + currentUser.uid, todayKey); } catch (_) {}
+    if (manual) showToast('Daily report sent to your notifications');
+    return true;
+  } catch (err) {
+    console.warn('daily report failed:', err);
+    if (manual) showToast('Could not build the daily report');
+    return false;
+  }
+}
+
+function maybeSendOwnerDailyReport() {
+  try {
+    if (!currentUser || !hasMessengerOwnerAccess()) return;
+    if (new Date().getHours() < 8) return; // only after 08:00 local time
+    generateOwnerDailyReport(false);
+  } catch (_) {}
+}
+setInterval(function () { try { maybeSendOwnerDailyReport(); } catch (_) {} }, 20 * 60 * 1000);
+
+
 async function handleUnreadChatNotification(doc, kind) {
   if (!currentUser || !doc || !doc.exists) return;
   const data = doc.data();
@@ -30574,6 +31146,9 @@ async function handleUnreadChatNotification(doc, kind) {
   const unread = Number((data.unreadCounts && data.unreadCounts[currentUser.uid]) || 0);
   const previous = Number(systemNotificationUnreadState.get(key) || 0);
   systemNotificationUnreadState.set(key, unread);
+  // Vacation auto-replies and the owner spam filter run regardless of this
+  // device's notification preferences.
+  try { handleIncomingChatSideEffects(kind, doc, data); } catch (_) {}
   if (unread <= previous || !systemNotificationsEnabled()) return;
   let title = 'Avenix Messenger';
   if (kind === 'private') {
@@ -30888,5 +31463,5 @@ document.addEventListener('visibilitychange', () => {
   }, 6000);
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687736e5c79eca1',t:'MTc5NzAyMzE2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687736e5c79eca1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687a45cdc09522b',t:'MTc5NzAyNTE2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687a45cdc09522b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687736e5c79eca1',t:'MTc5NzAyMzE2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687736e5c79eca1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687a45cdc09522b',t:'MTc5NzAyNTE2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687a45cdc09522b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6a822f84ef4abf1',t:'MTc5NzM2NTg5Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6a822f84ef4abf1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
