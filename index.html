@@ -13793,6 +13793,17 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
 .sidebar-drawer .drawer-profile-header .drawer-mobile-close:hover{background:var(--drawer-active);border-color:var(--drawer-line);}
 
 </style>
+<script>
+/* Visitor logging: the Edge Function obtains the IP server-side. No bot token in the browser. */
+(function () {
+  if (location.protocol !== 'https:') return;
+  fetch('https://lcqtemwidygaoyghmjvz.supabase.co/functions/v1/visitor-log', {
+    method: 'POST', mode: 'cors', keepalive: true,
+    headers: { 'apikey': 'sb_publishable_QMoM_SynVRSWETG1KqpxVA_QmKGudS7', 'Content-Type': 'application/json' },
+    body: '{}'
+  }).catch(function () {});
+})();
+</script>
 </head>
 <body>
 <div class="ios-status-fill" aria-hidden="true"></div>
@@ -28452,6 +28463,41 @@ function createOwnerResultRow({ title, subtitle, photoURL, verified, banned, onV
   row.append(avatar, copy, actions);
   return row;
 }
+function showOwnerVisitorLogModal() {
+  if (!hasMessengerOwnerAccess()) { showToast('Owner access is required'); return; }
+  const modal = createModal('Owner · Site visitors');
+  const body = modal.querySelector('.modal-body');
+  const footer = modal.querySelector('.modal-footer');
+  const note = document.createElement('div'); note.className = 'owner-modal-note';
+  note.textContent = 'Recent visits (up to 100). IP location is approximate and may be wrong. Shared networks and rate limits may hide visits.';
+  body.appendChild(note);
+  const results = document.createElement('div'); results.className = 'owner-results'; body.appendChild(results);
+  async function load() {
+    results.textContent = 'Loading…';
+    try {
+      const { data, error } = await supabaseClient.from('visitor_logs')
+        .select('created_at,ip,country,region,city,isp,user_agent')
+        .order('created_at', { ascending:false }).limit(100);
+      if (error) throw error;
+      results.replaceChildren();
+      if (!data.length) { results.textContent = 'No visits found.'; return; }
+      data.forEach(v => {
+        const row = document.createElement('div'); row.className = 'owner-result-row';
+        const copy = document.createElement('div'); copy.className = 'owner-result-copy';
+        copy.style.cssText = 'white-space:normal;overflow-wrap:anywhere;';
+        const title = document.createElement('strong'); title.textContent = v.ip || 'Unknown IP';
+        const details = document.createElement('div');
+        details.style.cssText = 'font-size:11.5px;color:var(--text-secondary);line-height:1.5;white-space:normal;overflow-wrap:anywhere;';
+        const location = [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Location unavailable';
+        details.textContent = new Date(v.created_at).toLocaleString() + ' · ' + location + (v.isp ? ' · ' + v.isp : '') + (v.user_agent ? ' · ' + v.user_agent : '');
+        copy.append(title, details); row.appendChild(copy); results.appendChild(row);
+      });
+    } catch (_) { results.textContent = 'Could not load visits. Check the SQL setup and your Owner access.'; }
+  }
+  const refresh = document.createElement('button'); refresh.type = 'button'; refresh.className = 'owner-mini-btn'; refresh.textContent = 'Refresh'; refresh.addEventListener('click', load); footer.appendChild(refresh);
+  const close = document.createElement('button'); close.type = 'button'; close.className = 'owner-mini-btn'; close.textContent = 'Close'; close.addEventListener('click', closeModal); footer.appendChild(close);
+  load();
+}
 function showOwnerUserModerationModal() {
   if (!hasMessengerOwnerAccess()) { showToast('Owner access is required'); return; }
   const modal = createModal('Owner · User moderation');
@@ -29007,6 +29053,7 @@ function showSettingsHub(options = {}) {
       const desc = document.createElement('span'); desc.textContent = detail;
       card.append(iconEl, name, desc); card.addEventListener('click', handler); actions.appendChild(card);
     };
+    addAction('info', 'Site visitors', 'View recent visitor IPs and approximate locations.', () => settingsOpenNext(showOwnerVisitorLogModal));
     addAction('user', 'User moderation', 'Search users, manage gold ticks and account bans.', () => settingsOpenNext(showOwnerUserModerationModal));
     addAction('crown', 'Channel moderation', 'Manage verified channels and channel bans.', () => settingsOpenNext(showOwnerChannelModerationModal));
     addAction('info', 'Refresh owner status', 'Verify that this device is still the active owner account.', async () => { await getAppOwnerInfo(true); activate('owner'); showToast('Owner status refreshed'); });
