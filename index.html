@@ -13843,6 +13843,56 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
 .sidebar-drawer .drawer-profile-header .drawer-mobile-close:hover{background:var(--drawer-active);border-color:var(--drawer-line);}
 
 </style>
+<style id="multi-select-css">
+/* ===== Multi-select: chat list (archive / delete) and chat room (forward / save / delete) ===== */
+.chat-select-box,.msel-box{
+  position:absolute;width:20px;height:20px;border-radius:50%;box-sizing:border-box;
+  border:2px solid var(--text-muted);background:var(--surface,transparent);
+  display:flex;align-items:center;justify-content:center;
+  pointer-events:none;z-index:3;
+  transition:background .15s ease,border-color .15s ease;
+}
+.chat-select-box svg,.msel-box svg{width:12px;height:12px;color:#fff;opacity:0;transform:scale(.4);transition:opacity .15s ease,transform .2s cubic-bezier(.34,1.56,.64,1);}
+.chat-select-box.on,.msel-box.on{background:var(--primary);border-color:var(--primary);}
+.chat-select-box.on svg,.msel-box.on svg{opacity:1;transform:none;}
+.chat-select-box{left:14px;top:50%;margin-top:-10px;}
+.msel-box{left:-32px;top:50%;margin-top:-10px;}
+
+body.chat-select-on .sidebar .user-row{padding-left:44px!important;}
+body.chat-select-on .sidebar .user-row.chat-selected{background:var(--row-active);box-shadow:inset 0 0 0 1px rgba(37,99,235,.35);}
+body.chat-select-on .chat-swipe-actions{display:none!important;}
+body.chat-select-on .sidebar-header{display:none!important;}
+.chat-list-ctx-menu .chat-ctx-icon.select{background:rgba(37,99,235,.16);color:#60a5fa;}
+
+.sel-bar{
+  display:none;align-items:center;gap:4px;padding:8px 10px;min-height:54px;box-sizing:border-box;flex-shrink:0;
+  background:var(--chat-header-bg,var(--sidebar-header-bg));border:1px solid var(--border);
+  border-radius:16px;position:relative;z-index:6;
+}
+.sel-bar.on{display:flex;}
+#chat-select-bar{margin:8px 8px 4px;}
+#msg-select-bar{margin:calc(var(--safe-top,0px) + 8px) 8px 0;}
+.sel-bar-close{width:34px;height:34px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:transparent;color:var(--text-secondary);cursor:pointer;}
+.sel-bar-count{flex:1;min-width:0;padding:0 6px;font-size:14px;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sel-bar-btn{height:34px;min-width:34px;padding:0 9px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;background:transparent;color:var(--text-secondary);font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;}
+.sel-bar-close:hover,.sel-bar-btn:hover{background:var(--row-hover);}
+.sel-bar-btn:hover{color:var(--text-primary);}
+.sel-bar-btn:disabled{opacity:.4;cursor:default;background:transparent;color:var(--text-secondary);}
+.sel-bar-btn.danger{color:#f87171;}
+.sel-bar-btn.danger:hover{background:rgba(239,68,68,.12);color:#f87171;}
+.sel-bar-btn svg{width:16px;height:16px;flex-shrink:0;}
+#chat-select-bar .sel-bar-btn .lbl{display:none;}
+@media (max-width:480px){#msg-select-bar .sel-bar-btn .lbl{display:none;}}
+
+body.msg-select-on .chat-header,
+body.msg-select-on #message-form,
+body.msg-select-on #compose-meta-bar,
+body.msg-select-on #reply-bar,
+body.msg-select-on #pinned-bar,
+body.msg-select-on #chat-search-bar{display:none!important;}
+body.msg-select-on .message-row{position:relative;margin-left:36px;cursor:pointer;}
+body.msg-select-on .message-row.msg-selected .bubble{box-shadow:0 0 0 2px var(--primary);}
+</style>
 </head>
 <body>
 <div class="ios-status-fill" aria-hidden="true"></div>
@@ -14766,6 +14816,10 @@ const chatWithUsername= document.getElementById('chat-with-username');
 const chatWithStatus  = document.getElementById('chat-with-status');
 const chatStatusDot   = document.getElementById('chat-status-dot');
 const messagesEl      = document.getElementById('messages');
+/* Multi-select state (chat list + chat room) */
+let chatSelectMode = false, chatSelectedIds = new Set();
+let messageSelectMode = false, selectedMsgIds = new Set();
+let currentChatMsgMap = new Map(), currentChatMsgIsGroup = false;
 const messageForm     = document.getElementById('message-form');
 const messageInput    = document.getElementById('message-input');
 const sidebar         = document.getElementById('sidebar');
@@ -17668,6 +17722,7 @@ function listenToChatsList() {
 
     normal.forEach(item => buildRow(item, chatsListEl));
     archived.forEach(item => buildRow(item, archivedList));
+    if (typeof syncChatSelectionUI === 'function') syncChatSelectionUI();
   }
   // Exposed so draft edits refresh the previews without waiting for the next
   // realtime snapshot from Supabase.
@@ -18481,6 +18536,8 @@ window.addEventListener('resize', () => updateScrollBottomButton());
 
 /* ===== MESSAGES ===== */
 function listenToMessages(chatId, isGroup) {
+  if (typeof exitMessageSelectMode === 'function') exitMessageSelectMode();
+  currentChatMsgIsGroup = !!isGroup;
   if (unsubMessages) unsubMessages();
   if (typeof clearAllPollTimers === 'function') clearAllPollTimers();
   messagesEl.innerHTML = '';
@@ -18503,8 +18560,12 @@ function listenToMessages(chatId, isGroup) {
       messagesEl.innerHTML = '';
       currentChatMessages = [];
       let lastDate = null;
+      currentChatMsgMap.clear();
       snap.forEach(doc => {
         const msg = doc.data();
+        // "Delete for me": hidden only for this user, the other side keeps it
+        if (msg.deletedFor && currentUser && msg.deletedFor[currentUser.uid]) return;
+        currentChatMsgMap.set(doc.id, msg);
         if (messagesInitialLoadDone && !seenMessageIds.has(doc.id)
             && !(msg.senderId && currentUser && msg.senderId === currentUser.uid)) {
           freshIncoming++;
@@ -18551,11 +18612,13 @@ function listenToMessages(chatId, isGroup) {
         updateScrollBottomButton();
       }
       messagesInitialLoadDone = true;
+      if (typeof syncMessageSelectionUI === 'function') syncMessageSelectionUI();
     }, err => console.error('Messages error:', err));
 }
 
 /* ===== SAVED MESSAGES ===== */
 function openSavedMessagesView() {
+  if (typeof exitMessageSelectMode === 'function') exitMessageSelectMode();
   stashActiveDraft(); // park the draft before activeChatId is cleared
   closeAllPopups();
   clearReply();
@@ -18647,7 +18710,7 @@ function openSavedMessagesView() {
     }, err => console.error('Saved messages error:', err));
 }
 
-async function saveMessageToSaved(msg, msgId, chatId, isGroup) {
+async function saveMessageToSaved(msg, msgId, chatId, isGroup, silent) {
   try {
     const sourceName = isGroup
       ? (activeChatPartner && activeChatPartner.name) || 'Group'
@@ -18667,7 +18730,7 @@ async function saveMessageToSaved(msg, msgId, chatId, isGroup) {
       savedAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
     };
     await db.collection('users').doc(currentUser.uid).collection('savedMessages').add(data);
-    showToast('Message saved');
+    if (!silent) showToast('Message saved');
   } catch (err) { showToast('Failed to save: ' + friendlyError(err)); }
 }
 
@@ -19116,8 +19179,10 @@ function stopDeviceWatcher() {
 }
 
 /* ===== FORWARD MESSAGE ===== */
-async function showForwardModal(msg) {
-  const modal = createModal('Forward Message');
+async function showForwardModal(msgOrList) {
+  const fwdMsgs = Array.isArray(msgOrList) ? msgOrList : [msgOrList];
+  const msg = fwdMsgs[0];
+  const modal = createModal(fwdMsgs.length > 1 ? 'Forward ' + fwdMsgs.length + ' Messages' : 'Forward Message');
   const body = modal.querySelector('.modal-body');
   const footer = modal.querySelector('.modal-footer');
 
@@ -19159,9 +19224,9 @@ async function showForwardModal(msg) {
     row.appendChild(av);
     row.appendChild(label);
     row.addEventListener('click', async () => {
-      await forwardMessageTo(msg, item);
+      for (const fm of fwdMsgs) { await forwardMessageTo(fm, item); }
       closeModal();
-      showToast('Message forwarded');
+      showToast(fwdMsgs.length > 1 ? fwdMsgs.length + ' messages forwarded' : 'Message forwarded');
     });
     list.appendChild(row);
   });
@@ -21386,6 +21451,10 @@ function toggleChatHeaderMenu(e) {
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M21 15v4a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       <span style="font-size: 13.5px; font-weight:600; font-family: inherit;">Export Chat History</span>
     </button>
+    <button class="chat-ctx-item" id="btn-hdr-select">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="3" width="18" height="18" rx="4"/><polyline points="8 12 11 15 16 9"/></svg>
+      <span style="font-size: 13.5px; font-weight:600; font-family: inherit;">Select Messages</span>
+    </button>
     <div class="chat-ctx-divider"></div>
     <button class="chat-ctx-item danger" id="btn-hdr-clear">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
@@ -21417,6 +21486,10 @@ function toggleChatHeaderMenu(e) {
     downloadChatBackup();
   });
   
+  menu.querySelector('#btn-hdr-select').addEventListener('click', () => {
+    closeActiveChatMenu();
+    enterMessageSelectMode(null);
+  });
   menu.querySelector('#btn-hdr-clear').addEventListener('click', () => {
     closeActiveChatMenu();
     clearActiveChatHistory();
@@ -25420,6 +25493,9 @@ function buildPopupFullMenu(ctx) {
     }
   }
 
+  if (ctx.msgId && !isSavedView && typeof enterMessageSelectMode === 'function') {
+    addItem({ icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><polyline points="8 12 11 15 16 9"/></svg>', label: 'Select', action: () => enterMessageSelectMode(ctx.msgId) });
+  }
   if (isSent && ctx.msgId && !isSavedView) {
     if (typeof startEditMessage === 'function') {
       const bubble = ctx.row.querySelector('.bubble');
@@ -25427,7 +25503,10 @@ function buildPopupFullMenu(ctx) {
         addItem({ icon: popupIcon('edit'), label: 'Edit message', action: () => startEditMessage(bubble, ctx.msgId, ctx.chatId, ctx.isGroup, ctx.msg.text) });
       }
     }
-    addItem({ icon: popupIcon('delete'), label: 'Delete', danger: true, action: () => deleteMessage(ctx.msgId, ctx.chatId, ctx.isGroup) });
+    addItem({ icon: popupIcon('delete'), label: 'Delete', danger: true, action: () => openDeleteMessagesDialog([ctx.msgId], ctx.chatId, ctx.isGroup) });
+  }
+  if (!isSent && ctx.msgId && !isSavedView) {
+    addItem({ icon: popupIcon('delete'), label: 'Delete for me', danger: true, action: () => openDeleteMessagesDialog([ctx.msgId], ctx.chatId, ctx.isGroup) });
   }
 
   if (isChannel && isAdminCtx && ctx.msgId) {
@@ -25841,6 +25920,7 @@ document.addEventListener('click', e => {
 }, true);
 
 function showChatCtxMenu(e, chatId, type, item) {
+  if (chatSelectMode) { if (e && e.preventDefault) e.preventDefault(); return; }
   try { if (e && e.preventDefault) e.preventDefault(); } catch (_) {}
   try { if (e && e.stopPropagation) e.stopPropagation(); } catch (_) {}
   closeChatCtxMenu();
@@ -25924,6 +26004,15 @@ function showChatCtxMenu(e, chatId, type, item) {
           <span class="chat-ctx-hint">${isLocked ? 'Remove passcode protection' : 'Require a passcode to open'}</span>
         </span>
       </button>
+      <button type="button" class="chat-ctx-item" id="ctx-select" role="menuitem">
+        <span class="chat-ctx-icon select">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><polyline points="8 12 11 15 16 9"/></svg>
+        </span>
+        <span class="chat-ctx-copy">
+          <span class="chat-ctx-label">Select chats</span>
+          <span class="chat-ctx-hint">Archive or delete several at once</span>
+        </span>
+      </button>
       <div class="chat-ctx-divider"></div>
       <button type="button" class="chat-ctx-item danger" id="ctx-delete" role="menuitem">
         <span class="chat-ctx-icon delete">
@@ -26005,6 +26094,12 @@ function showChatCtxMenu(e, chatId, type, item) {
     closeChatCtxMenu();
     toggleChatLock(chatId, type, item);
   });
+  menu.querySelector('#ctx-select').addEventListener('click', ev => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    closeChatCtxMenu();
+    enterChatSelectMode(chatId);
+  });
   menu.querySelector('#ctx-delete').addEventListener('click', ev => {
     ev.preventDefault();
     ev.stopPropagation();
@@ -26022,6 +26117,7 @@ function addRowContextMenu(row, chatId, type, item) {
   let longPressOpened = false;
   row.addEventListener('touchstart', e => {
     if (e.target.closest && e.target.closest('.chat-swipe-actions')) return;
+    if (chatSelectMode) return;
     longPressOpened = false;
     const touch = e.touches && e.touches[0];
     const clientX = touch ? touch.clientX : 16;
@@ -31463,5 +31559,460 @@ document.addEventListener('visibilitychange', () => {
   }, 6000);
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687736e5c79eca1',t:'MTc5NzAyMzE2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687736e5c79eca1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687a45cdc09522b',t:'MTc5NzAyNTE2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687a45cdc09522b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6a822f84ef4abf1',t:'MTc5NzM2NTg5Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6a822f84ef4abf1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687736e5c79eca1',t:'MTc5NzAyMzE2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687736e5c79eca1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687a45cdc09522b',t:'MTc5NzAyNTE2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687a45cdc09522b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6a822f84ef4abf1',t:'MTc5NzM2NTg5Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6a822f84ef4abf1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>
+/* ===== MULTI-SELECT: chat list (archive / delete) and chat room (forward / save / delete) ===== */
+const SEL_ICONS = {
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><polyline points="8 12 11 15 16 9"/></svg>',
+  archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5" rx="1"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>',
+  forward: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>'
+};
+
+function selPlural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+/* ---------- Chat list selection ---------- */
+function selItemFor(chatId) {
+  return (latestChatItems || []).find(i => i.chatId === chatId) || null;
+}
+function selItemArchived(item) {
+  const uid = currentUser && currentUser.uid;
+  if (!uid) return false;
+  return item.type === 'private'
+    ? !!(item.chat && item.chat.archivedBy && item.chat.archivedBy[uid])
+    : !!(item.group && item.group.archivedBy && item.group.archivedBy[uid]);
+}
+function selectedChatItems() {
+  return Array.from(chatSelectedIds).map(selItemFor).filter(Boolean);
+}
+function allChatRowEls() {
+  return document.querySelectorAll('#chats-list .user-row[data-chat-id], #archived-list .user-row[data-chat-id]');
+}
+
+function ensureChatSelectBar() {
+  let bar = document.getElementById('chat-select-bar');
+  if (bar) return bar;
+  const sidebar = document.getElementById('sidebar');
+  if (!sidebar) return null;
+  bar = document.createElement('div');
+  bar.id = 'chat-select-bar';
+  bar.className = 'sel-bar';
+  bar.setAttribute('role', 'toolbar');
+  bar.innerHTML = `
+    <button type="button" class="sel-bar-close" id="csel-cancel" title="Cancel" aria-label="Cancel selection">${SEL_ICONS.close}</button>
+    <span class="sel-bar-count" id="csel-count"></span>
+    <button type="button" class="sel-bar-btn" id="csel-all" title="Select all" aria-label="Select all">${SEL_ICONS.all}<span class="lbl" id="csel-all-lbl">Select all</span></button>
+    <button type="button" class="sel-bar-btn" id="csel-archive" title="Archive" aria-label="Archive">${SEL_ICONS.archive}<span class="lbl" id="csel-archive-lbl">Archive</span></button>
+    <button type="button" class="sel-bar-btn danger" id="csel-delete" title="Delete" aria-label="Delete">${SEL_ICONS.trash}<span class="lbl">Delete</span></button>`;
+  sidebar.insertBefore(bar, sidebar.firstChild);
+  bar.querySelector('#csel-cancel').addEventListener('click', e => { e.stopPropagation(); exitChatSelectMode(); });
+  bar.querySelector('#csel-all').addEventListener('click', e => { e.stopPropagation(); toggleSelectAllChats(); });
+  bar.querySelector('#csel-archive').addEventListener('click', e => { e.stopPropagation(); bulkArchiveSelectedChats(); });
+  bar.querySelector('#csel-delete').addEventListener('click', e => { e.stopPropagation(); bulkDeleteSelectedChats(); });
+  return bar;
+}
+
+function enterChatSelectMode(initialId) {
+  exitMessageSelectMode();
+  ensureChatSelectBar();
+  closeChatCtxMenu();
+  closeOpenSwipeRows();
+  chatSelectMode = true;
+  chatSelectedIds = new Set();
+  if (initialId) chatSelectedIds.add(initialId);
+  document.body.classList.add('chat-select-on');
+  syncChatSelectionUI();
+}
+
+function exitChatSelectMode() {
+  chatSelectMode = false;
+  chatSelectedIds = new Set();
+  document.body.classList.remove('chat-select-on');
+  syncChatSelectionUI();
+}
+
+function toggleChatSelect(chatId) {
+  if (!chatId) return;
+  if (chatSelectedIds.has(chatId)) chatSelectedIds.delete(chatId);
+  else chatSelectedIds.add(chatId);
+  syncChatSelectionUI();
+}
+
+function toggleSelectAllChats() {
+  const ids = Array.from(allChatRowEls()).map(r => r.dataset.chatId);
+  const allOn = ids.length > 0 && ids.every(id => chatSelectedIds.has(id));
+  chatSelectedIds = allOn ? new Set() : new Set(ids);
+  syncChatSelectionUI();
+}
+
+function syncChatSelectionUI() {
+  const validIds = new Set((latestChatItems || []).map(i => i.chatId));
+  chatSelectedIds.forEach(id => { if (!validIds.has(id)) chatSelectedIds.delete(id); });
+
+  const rows = allChatRowEls();
+  rows.forEach(row => {
+    const id = row.dataset.chatId;
+    const on = chatSelectMode && chatSelectedIds.has(id);
+    let box = row.querySelector(':scope > .chat-select-box');
+    if (chatSelectMode) {
+      if (!box) {
+        box = document.createElement('span');
+        box.className = 'chat-select-box';
+        box.innerHTML = SEL_ICONS.check;
+        row.insertBefore(box, row.firstChild);
+      }
+      box.classList.toggle('on', on);
+    } else if (box) {
+      box.remove();
+    }
+    row.classList.toggle('chat-selected', on);
+  });
+
+  const bar = document.getElementById('chat-select-bar');
+  if (!bar) return;
+  bar.classList.toggle('on', chatSelectMode);
+  if (!chatSelectMode) return;
+
+  const items = selectedChatItems();
+  const n = items.length;
+  bar.querySelector('#csel-count').textContent = n ? n + ' selected' : 'Select chats';
+  const visibleIds = Array.from(rows).map(r => r.dataset.chatId);
+  const allOn = visibleIds.length > 0 && visibleIds.every(id => chatSelectedIds.has(id));
+  bar.querySelector('#csel-all-lbl').textContent = allOn ? 'Clear' : 'Select all';
+  const archiveNow = items.some(i => !selItemArchived(i));
+  bar.querySelector('#csel-archive-lbl').textContent = archiveNow ? 'Archive' : 'Unarchive';
+  bar.querySelector('#csel-archive').disabled = n === 0;
+  bar.querySelector('#csel-delete').disabled = n === 0;
+}
+
+async function bulkArchiveSelectedChats() {
+  const items = selectedChatItems();
+  if (!items.length || !currentUser) return;
+  const uid = currentUser.uid;
+  const archiveNow = items.some(i => !selItemArchived(i));
+  const results = await Promise.allSettled(items.map(item => {
+    const col = item.type === 'private' ? 'chats' : 'groups';
+    return db.collection(col).doc(item.chatId).update({ [`archivedBy.${uid}`]: archiveNow });
+  }));
+  const failed = results.filter(r => r.status === 'rejected').length;
+  exitChatSelectMode();
+  if (failed) showToast(`${items.length - failed} of ${items.length} updated`);
+  else showToast(archiveNow ? selPlural(items.length, 'chat archived', 'chats archived') : selPlural(items.length, 'chat unarchived', 'chats unarchived'));
+}
+
+function bulkDeleteSelectedChats() {
+  const items = selectedChatItems();
+  if (!items.length) return;
+  const privateN = items.filter(i => i.type === 'private').length;
+  const groupN = items.length - privateN;
+
+  const modal = createModal(items.length === 1 ? 'Delete Chat' : `Delete ${items.length} Chats`);
+  const body = modal.querySelector('.modal-body');
+  const footer = modal.querySelector('.modal-footer');
+
+  const lines = [];
+  if (privateN) lines.push(`${selPlural(privateN, 'private chat', 'private chats')} will be removed from your list. The other people are not affected.`);
+  if (groupN) lines.push(`${selPlural(groupN, 'group or channel', 'groups and channels')} will be left.`);
+  lines.forEach(t => {
+    const p = document.createElement('div');
+    p.style.cssText = 'font-size:14px;color:var(--text-secondary);line-height:1.55;margin-bottom:8px;';
+    p.textContent = t;
+    body.appendChild(p);
+  });
+
+  const cancel = document.createElement('button');
+  cancel.className = 'btn-full';
+  cancel.style.cssText = 'background:var(--surface2);color:var(--text-secondary);padding:11px;border-radius:11px;border:none;font-size:14px;font-weight:600;cursor:pointer;margin-top:4px;';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', closeModal);
+
+  const ok = document.createElement('button');
+  ok.className = 'btn-full';
+  ok.style.cssText = 'background:#ef4444;color:#fff;padding:11px;border-radius:11px;border:none;font-size:14px;font-weight:600;cursor:pointer;';
+  ok.textContent = items.length === 1 ? 'Delete' : `Delete ${items.length} Chats`;
+  ok.addEventListener('click', async () => {
+    closeModal();
+    await performBulkDeleteChats(items);
+  });
+
+  footer.appendChild(ok);
+  footer.appendChild(cancel);
+}
+
+async function performBulkDeleteChats(items) {
+  if (!currentUser || !items.length) return;
+  const uid = currentUser.uid;
+  const results = await Promise.allSettled(items.map(item => item.type === 'private'
+    ? db.collection('chats').doc(item.chatId).update({
+        [`deletedBy.${uid}`]: true,
+        [`archivedBy.${uid}`]: supabaseCompat.firestore.FieldValue.delete()
+      })
+    : db.collection('groups').doc(item.chatId).update({
+        members: supabaseCompat.firestore.FieldValue.arrayRemove(uid)
+      })));
+  const okIds = items.filter((_, i) => results[i].status === 'fulfilled').map(item => item.chatId);
+  okIds.forEach(id => setMsgDraft(id, ''));
+
+  if (activeChatId && okIds.includes(activeChatId)) {
+    chatActive.classList.add('hidden');
+    chatEmpty.classList.remove('hidden');
+    activeChatId = null;
+    if (unsubMessages) { unsubMessages(); unsubMessages = null; }
+    if (window.innerWidth <= 768) {
+      document.getElementById('sidebar').classList.remove('hide-mobile');
+      const nav = document.getElementById('mobile-nav');
+      if (nav) nav.style.display = '';
+    }
+  }
+
+  exitChatSelectMode();
+  const failed = items.length - okIds.length;
+  if (failed) showToast(`${okIds.length} removed, ${failed} failed`);
+  else showToast(items.length === 1 ? 'Chat deleted' : `${items.length} chats deleted`);
+}
+
+/* ---------- Chat room message selection ---------- */
+function ensureMsgSelectBar() {
+  let bar = document.getElementById('msg-select-bar');
+  if (bar) return bar;
+  if (!chatActive) return null;
+  bar = document.createElement('div');
+  bar.id = 'msg-select-bar';
+  bar.className = 'sel-bar';
+  bar.setAttribute('role', 'toolbar');
+  bar.innerHTML = `
+    <button type="button" class="sel-bar-close" id="msel-cancel" title="Cancel" aria-label="Cancel selection">${SEL_ICONS.close}</button>
+    <span class="sel-bar-count" id="msel-count"></span>
+    <button type="button" class="sel-bar-btn" id="msel-forward" title="Forward">${SEL_ICONS.forward}<span class="lbl">Forward</span></button>
+    <button type="button" class="sel-bar-btn" id="msel-save" title="Save to Saved Messages">${SEL_ICONS.save}<span class="lbl">Save</span></button>
+    <button type="button" class="sel-bar-btn danger" id="msel-delete" title="Delete">${SEL_ICONS.trash}<span class="lbl">Delete</span></button>`;
+  chatActive.insertBefore(bar, chatActive.firstChild);
+  bar.querySelector('#msel-cancel').addEventListener('click', e => { e.stopPropagation(); exitMessageSelectMode(); });
+  bar.querySelector('#msel-forward').addEventListener('click', e => { e.stopPropagation(); forwardSelectedMessages(); });
+  bar.querySelector('#msel-save').addEventListener('click', e => { e.stopPropagation(); saveSelectedMessages(); });
+  bar.querySelector('#msel-delete').addEventListener('click', e => {
+    e.stopPropagation();
+    const picked = getSelectedMsgsInOrder();
+    if (!picked.length) return;
+    openDeleteMessagesDialog(picked.map(p => p.id), activeChatId, currentChatMsgIsGroup);
+  });
+  return bar;
+}
+
+function enterMessageSelectMode(firstMsgId) {
+  if (!activeChatId) return;
+  exitChatSelectMode();
+  ensureMsgSelectBar();
+  closeMessageActionPopup();
+  messageSelectMode = true;
+  selectedMsgIds = new Set();
+  if (firstMsgId) selectedMsgIds.add(firstMsgId);
+  document.body.classList.add('msg-select-on');
+  syncMessageSelectionUI();
+}
+
+function exitMessageSelectMode() {
+  messageSelectMode = false;
+  selectedMsgIds = new Set();
+  document.body.classList.remove('msg-select-on');
+  syncMessageSelectionUI();
+}
+
+function toggleMsgSelect(msgId) {
+  if (!msgId) return;
+  if (selectedMsgIds.has(msgId)) selectedMsgIds.delete(msgId);
+  else selectedMsgIds.add(msgId);
+  syncMessageSelectionUI();
+}
+
+function getSelectedMsgsInOrder() {
+  if (!messagesEl) return [];
+  return Array.from(messagesEl.querySelectorAll('.message-row[data-msg-id]'))
+    .map(r => r.dataset.msgId)
+    .filter(id => selectedMsgIds.has(id) && currentChatMsgMap.has(id))
+    .map(id => ({ id, msg: currentChatMsgMap.get(id) }));
+}
+
+function syncMessageSelectionUI() {
+  if (messagesEl) {
+    messagesEl.querySelectorAll('.message-row[data-msg-id]').forEach(row => {
+      const id = row.dataset.msgId;
+      const on = messageSelectMode && selectedMsgIds.has(id);
+      let box = row.querySelector(':scope > .msel-box');
+      if (messageSelectMode) {
+        if (!box) {
+          box = document.createElement('span');
+          box.className = 'msel-box';
+          box.innerHTML = SEL_ICONS.check;
+          row.insertBefore(box, row.firstChild);
+        }
+        box.classList.toggle('on', on);
+      } else if (box) {
+        box.remove();
+      }
+      row.classList.toggle('msg-selected', on);
+    });
+  }
+  const bar = document.getElementById('msg-select-bar');
+  if (!bar) return;
+  bar.classList.toggle('on', messageSelectMode);
+  if (!messageSelectMode) return;
+  const n = selectedMsgIds.size;
+  bar.querySelector('#msel-count').textContent = n ? n + ' selected' : 'Select messages';
+  bar.querySelector('#msel-forward').disabled = n === 0;
+  bar.querySelector('#msel-save').disabled = n === 0;
+  bar.querySelector('#msel-delete').disabled = n === 0;
+}
+
+function forwardSelectedMessages() {
+  const picked = getSelectedMsgsInOrder();
+  if (!picked.length) return;
+  const msgs = picked.map(p => p.msg);
+  exitMessageSelectMode();
+  showForwardModal(msgs);
+}
+
+async function saveSelectedMessages() {
+  const picked = getSelectedMsgsInOrder();
+  if (!picked.length) return;
+  const chatId = activeChatId;
+  const isGroup = currentChatMsgIsGroup;
+  exitMessageSelectMode();
+  for (const p of picked) {
+    await saveMessageToSaved(p.msg, p.id, chatId, isGroup, true);
+  }
+  showToast(picked.length === 1 ? 'Message saved' : `${picked.length} messages saved`);
+}
+
+/* Opens the delete box. "Delete for me" hides the message only for this user
+   (the other side keeps it). "Delete for everyone" removes your own messages
+   from the chat for both sides; messages from others can only be hidden for you. */
+function openDeleteMessagesDialog(ids, chatId, isGroup) {
+  ids = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+  if (!ids.length || !currentUser) return;
+  const uid = currentUser.uid;
+  const cid = chatId || activeChatId;
+  const grp = typeof isGroup === 'boolean' ? isGroup : currentChatMsgIsGroup;
+  const ownN = ids.filter(id => { const m = currentChatMsgMap.get(id); return !!(m && m.senderId === uid); }).length;
+  const othersN = ids.length - ownN;
+  const n = ids.length;
+
+  const modal = createModal(n > 1 ? `Delete ${n} Messages` : 'Delete Message');
+  const body = modal.querySelector('.modal-body');
+  const footer = modal.querySelector('.modal-footer');
+
+  const lines = [];
+  if (ownN) lines.push(ownN > 1 ? 'Delete for everyone removes your messages from the chat for all participants.' : 'Delete for everyone removes this message from the chat for all participants.');
+  if (othersN) lines.push(othersN > 1 ? 'Messages from others can only be removed from your side.' : 'This message is from someone else, so it can only be removed from your side.');
+  lines.forEach(t => {
+    const p = document.createElement('div');
+    p.style.cssText = 'font-size:13.5px;color:var(--text-secondary);line-height:1.55;margin-bottom:8px;';
+    p.textContent = t;
+    body.appendChild(p);
+  });
+
+  const mkBtn = (label, style) => {
+    const b = document.createElement('button');
+    b.className = 'btn-full';
+    b.style.cssText = style + 'padding:11px;border-radius:11px;font-size:14px;font-weight:600;cursor:pointer;border:none;';
+    b.textContent = label;
+    return b;
+  };
+
+  if (ownN) {
+    const everyone = mkBtn('Delete for everyone', 'background:#ef4444;color:#fff;');
+    everyone.addEventListener('click', async () => {
+      closeModal();
+      await deleteMessagesForEveryone(ids, cid, grp);
+      if (messageSelectMode) exitMessageSelectMode();
+    });
+    footer.appendChild(everyone);
+  }
+
+  const forMe = mkBtn('Delete for me', ownN
+    ? 'background:rgba(239,68,68,.12);color:#f87171;margin-top:8px;'
+    : 'background:#ef4444;color:#fff;');
+  forMe.addEventListener('click', async () => {
+    closeModal();
+    await deleteMessagesForMe(ids, cid, grp);
+    if (messageSelectMode) exitMessageSelectMode();
+  });
+  footer.appendChild(forMe);
+
+  const cancel = mkBtn('Cancel', 'background:var(--surface2);color:var(--text-secondary);margin-top:8px;');
+  cancel.addEventListener('click', closeModal);
+  footer.appendChild(cancel);
+}
+
+async function deleteMessagesForMe(ids, chatId, isGroup) {
+  if (!currentUser || !chatId) return;
+  const uid = currentUser.uid;
+  const coll = db.collection(isGroup ? 'groups' : 'chats').doc(chatId).collection('messages');
+  try {
+    await Promise.all(ids.map(id => coll.doc(id).update({ [`deletedFor.${uid}`]: true })));
+    showToast(ids.length > 1 ? `${ids.length} messages deleted` : 'Message deleted');
+  } catch (err) {
+    showToast('Failed to delete: ' + friendlyError(err));
+  }
+}
+
+async function deleteMessagesForEveryone(ids, chatId, isGroup) {
+  if (!currentUser || !chatId) return;
+  const uid = currentUser.uid;
+  const coll = db.collection(isGroup ? 'groups' : 'chats').doc(chatId).collection('messages');
+  const own = ids.filter(id => { const m = currentChatMsgMap.get(id); return !!(m && m.senderId === uid); });
+  const others = ids.filter(id => !own.includes(id));
+  try {
+    await Promise.all([
+      ...own.map(id => coll.doc(id).delete()),
+      ...others.map(id => coll.doc(id).update({ [`deletedFor.${uid}`]: true }))
+    ]);
+    if (own.length) await refreshLastMessage(chatId, isGroup);
+    showToast(ids.length > 1 ? `${ids.length} messages deleted` : 'Message deleted');
+  } catch (err) {
+    showToast('Failed to delete: ' + friendlyError(err));
+  }
+}
+
+/* ---------- Wiring ---------- */
+(function initMultiSelect() {
+  ensureChatSelectBar();
+  ensureMsgSelectBar();
+
+  ['chats-list', 'archived-list'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('click', e => {
+      if (!chatSelectMode) return;
+      const row = e.target.closest && e.target.closest('.user-row[data-chat-id]');
+      if (!row) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleChatSelect(row.dataset.chatId);
+    }, true);
+  });
+
+  if (messagesEl) {
+    messagesEl.addEventListener('pointerdown', e => {
+      if (messageSelectMode) e.stopPropagation();
+    }, true);
+    messagesEl.addEventListener('click', e => {
+      if (!messageSelectMode) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const row = e.target.closest && e.target.closest('.message-row[data-msg-id]');
+      if (row) toggleMsgSelect(row.dataset.msgId);
+    }, true);
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (messageSelectMode) exitMessageSelectMode();
+    else if (chatSelectMode) exitChatSelectMode();
+  });
+})();
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6ace4273b6996fd',t:'MTc5NzQxNTc1Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6ace4273b6996fd',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
