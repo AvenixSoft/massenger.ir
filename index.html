@@ -13843,7 +13843,19 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
 .sidebar-drawer .drawer-profile-header .drawer-mobile-close:hover{background:var(--drawer-active);border-color:var(--drawer-line);}
 
 </style>
-</head>
+<style>
+#bulk-chat-tools{display:flex;gap:6px;align-items:center;padding:3px 12px 8px;overflow-x:auto;flex-shrink:0}
+#bulk-chat-tools button{border:1px solid var(--border-color, #444);border-radius:14px;background:var(--input-bg, #242933);color:var(--text-primary,#fff);padding:6px 10px;white-space:nowrap;cursor:pointer}
+#bulk-chat-tools [hidden]{display:none!important}.bulk-check{width:19px;height:19px;accent-color:#176bff;flex-shrink:0;margin:0 8px 0 0;pointer-events:none}.bulk-picked{background:rgba(23,107,255,.14)!important}
+#message-form.saved-composer #attach-btn,#message-form.saved-composer #voice-btn,#message-form.saved-composer #gif-btn{display:none!important}
+</style><style>
+.message-spoiler{background:currentColor;color:var(--text-primary,#eee);border-radius:4px;cursor:pointer;user-select:none}
+.message-spoiler:not(.revealed){color:transparent!important;background:#7c8798;text-shadow:none}
+.message-spoiler.revealed{background:rgba(128,128,128,.18);user-select:text}
+.album-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;width:min(300px,65vw);overflow:hidden;border-radius:10px}.album-grid img,.album-grid video{width:100%;height:140px;object-fit:cover;background:#222;display:block}.album-grid button{padding:0;border:0;background:none;cursor:pointer}
+#chat-search-date{max-width:135px;min-width:95px;color:var(--text-primary);background:var(--input-bg,transparent);border:1px solid var(--border);border-radius:7px}
+.compose-extra{color:var(--text-secondary);background:transparent;border:0;cursor:pointer;padding:6px;font-weight:700}.compose-extra.active{color:#4090ff}
+</style></head>
 <body>
 <div class="ios-status-fill" aria-hidden="true"></div>
 
@@ -14081,6 +14093,18 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
     </div>
 
     <div id="folder-tabs" class="folder-tabs"></div>
+    <div id="bulk-chat-tools" aria-label="Chat selection">
+      <button type="button" id="bulk-toggle">Select chats</button>
+      <button type="button" id="bulk-all" hidden>Select all</button>
+      <button type="button" id="bulk-folder" hidden>Add to folder (0)</button>
+      <button type="button" id="bulk-new" hidden>New folder</button>
+      <button type="button" id="bulk-archive" hidden>Archive</button>
+      <button type="button" id="bulk-unarchive" hidden>Unarchive</button>
+      <button type="button" id="bulk-pin" hidden>Pin</button>
+      <button type="button" id="bulk-unpin" hidden>Unpin</button>
+      <button type="button" id="bulk-delete" hidden>Delete private chats</button>
+      <button type="button" id="reminders-open">Reminders</button>
+    </div>
 
     <div id="archive-toggle-row" class="archive-toggle" onclick="toggleArchiveSection()" style="display:none;">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
@@ -14238,6 +14262,7 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
       <div id="chat-search-bar" class="chat-search-bar hidden">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color:var(--text-muted);flex-shrink:0;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
         <input type="text" id="chat-search-input" placeholder="Search messages, #tags, or category:todo…" autocomplete="off">
+        <input type="date" id="chat-search-date" title="Date (latest 200 loaded messages)" aria-label="Search by date, latest loaded messages">
         <span class="chat-search-count" id="chat-search-count"></span>
         <button type="button" class="chat-search-nav-btn" id="chat-search-prev-btn" title="Previous">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
@@ -14313,6 +14338,8 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
             <rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 12h4l2-4 3 6 2-5 3 8"/>
           </svg>
         </button>
+        <button type="button" class="compose-extra" id="spoiler-compose" title="Mark selected text as spoiler" aria-label="Mark selected text as spoiler">◉</button>
+        <button type="button" class="compose-extra" id="silent-compose" title="Send next text silently" aria-label="Send next text silently" aria-pressed="false">🔕</button>
         <button type="submit" class="btn-send" aria-label="Send message" title="Send">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M4.4 4.15c-.62-.28-1.26.32-1.01.95l2.48 6.08a.55.55 0 0 0 .45.34l7.68.48L6.32 12.48a.55.55 0 0 0-.45.34L3.39 18.9c-.25.63.39 1.23 1.01.95l16.45-7.18c.64-.28.64-1.06 0-1.34L4.4 4.15z"/>
@@ -14352,6 +14379,7 @@ html[data-theme] #app .sidebar .user-row-sub.draft{
 
 <!-- Hidden file input -->
 <input type="file" id="file-input" style="display:none" accept="*/*">
+<input type="file" id="album-input" style="display:none" accept="image/*,video/*" multiple>
 <input type="file" id="avatar-file-input" style="display:none" accept="image/*">
 <input type="file" id="group-avatar-file-input" style="display:none" accept="image/*">
 
@@ -15202,7 +15230,20 @@ function extractHashtags(text = '') {
   while ((m = re.exec(String(text))) !== null) found.add(m[1].toLowerCase());
   return Array.from(found);
 }
+function spoilerPreview(text) { return String(text || '').replace(/\|\|([\s\S]+?)\|\|/g, '[Spoiler]'); }
 function appendMessageText(container, text = '') {
+  const source = String(text || '');
+  const reSpoiler = /\|\|([\s\S]+?)\|\|/g; let m, index = 0, found = false;
+  while ((m = reSpoiler.exec(source))) {
+    found = true; if (m.index > index) appendPlainMessageText(container, source.slice(index, m.index));
+    const hidden = document.createElement('span'); hidden.className = 'message-spoiler'; hidden.tabIndex = 0; hidden.setAttribute('role','button'); hidden.setAttribute('aria-label','Reveal spoiler'); hidden.textContent = m[1];
+    const reveal = e => { e.stopPropagation(); hidden.classList.toggle('revealed'); hidden.setAttribute('aria-label', hidden.classList.contains('revealed') ? 'Hide spoiler' : 'Reveal spoiler'); };
+    hidden.addEventListener('click', reveal); hidden.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reveal(e); } });
+    container.appendChild(hidden); index = reSpoiler.lastIndex;
+  }
+  if (index < source.length || !found) appendPlainMessageText(container, source.slice(index));
+}
+function appendPlainMessageText(container, text = '') {
   const raw = String(text || '');
   applyMessageTextDirection(container, raw);
   // One pass renders both #hashtags and @mentions.
@@ -17468,6 +17509,83 @@ const partnerCache = {};
    preview until the message is sent. Stored in localStorage: chat ids embed
    the participants' user ids, so entries can never collide across accounts. */
 let chatListRenderFn = null;
+let bulkSelecting = false;
+const bulkSelected = new Set();
+function refreshBulkControls() {
+  const toggle = document.getElementById('bulk-toggle');
+  toggle.textContent = bulkSelecting ? 'Cancel' : 'Select chats';
+  ['bulk-all','bulk-folder','bulk-new','bulk-archive','bulk-unarchive','bulk-pin','bulk-unpin','bulk-delete'].forEach(id => { document.getElementById(id).hidden = !bulkSelecting; });
+  document.getElementById('reminders-open').hidden = bulkSelecting;
+  document.getElementById('bulk-folder').textContent = 'Add to folder (' + bulkSelected.size + ')';
+  ['bulk-new','bulk-archive','bulk-unarchive','bulk-pin','bulk-unpin','bulk-delete'].forEach(id => document.getElementById(id).disabled = !bulkSelected.size);
+  document.getElementById('bulk-folder').disabled = !bulkSelected.size;
+}
+function refreshBulkList() { refreshBulkControls(); if (typeof chatListRenderFn === 'function') chatListRenderFn(); }
+document.getElementById('bulk-toggle').addEventListener('click', () => { bulkSelecting = !bulkSelecting; bulkSelected.clear(); refreshBulkList(); });
+document.getElementById('bulk-all').addEventListener('click', () => {
+  const rows = Array.from(document.querySelectorAll('#chats-list .user-row[data-chat-id], #archived-list .user-row[data-chat-id]')).filter(r => r.getClientRects().length > 0);
+  const all = rows.length && rows.every(r => bulkSelected.has(r.dataset.chatId));
+  rows.forEach(r => all ? bulkSelected.delete(r.dataset.chatId) : bulkSelected.add(r.dataset.chatId)); refreshBulkList();
+});
+document.getElementById('bulk-new').addEventListener('click', () => showCreateFolderModal(Array.from(bulkSelected)));
+async function runBulkChatAction(action) {
+  if (!currentUser || !bulkSelected.size) return;
+  const uid = currentUser.uid;
+  const items = latestChatItems.filter(item => bulkSelected.has(item.chatId));
+  const eligible = action === 'delete' ? items.filter(i => i.type === 'private') : items;
+  if (!eligible.length) { showToast('Only private chats can be deleted here; groups are not left.'); return; }
+  if (action === 'delete' && !confirm('Delete ' + eligible.length + ' private chat(s) from your view? Groups and channels will not be left.')) return;
+  const buttons = document.querySelectorAll('#bulk-chat-tools button'); buttons.forEach(b => b.disabled = true);
+  let succeeded = 0, failed = 0;
+  for (const item of eligible) {
+    if (!currentUser || currentUser.uid !== uid) { failed++; continue; }
+    try {
+      const col = item.type === 'private' ? 'chats' : 'groups';
+      let patch;
+      if (action === 'delete') patch = {['deletedBy.' + uid]:true, ['archivedBy.' + uid]:supabaseCompat.firestore.FieldValue.delete()};
+      else if (action === 'archive' || action === 'unarchive') patch = {['archivedBy.' + uid]:action === 'archive'};
+      else patch = {['pinnedBy.' + uid]:action === 'pin'};
+      await db.collection(col).doc(item.chatId).update(patch);
+      if (action === 'delete') {
+        setMsgDraft(item.chatId, '');
+        if (activeChatId === item.chatId) {
+          chatActive.classList.add('hidden'); chatEmpty.classList.remove('hidden'); activeChatId = null;
+          if (unsubMessages) { unsubMessages(); unsubMessages = null; }
+          if (window.innerWidth <= 768) { sidebar.classList.remove('hide-mobile'); const nav = document.getElementById('mobile-nav'); if (nav) nav.style.display = ''; }
+        }
+      }
+      bulkSelected.delete(item.chatId); succeeded++;
+    } catch (err) { console.error('Bulk operation failed', err); failed++; }
+  }
+  buttons.forEach(b => b.disabled = false);
+  if (!bulkSelected.size) bulkSelecting = false;
+  refreshBulkList();
+  showToast('Done: ' + succeeded + (failed ? ' · Failed: ' + failed : '') + (action === 'delete' && items.length > eligible.length ? ' · Groups skipped: ' + (items.length-eligible.length) : ''));
+}
+['archive','unarchive','pin','unpin','delete'].forEach(action => document.getElementById('bulk-' + action).addEventListener('click', () => runBulkChatAction(action)));
+document.getElementById('reminders-open').addEventListener('click', () => showReminderList());
+document.getElementById('bulk-folder').addEventListener('click', () => {
+  if (!bulkSelected.size) return;
+  const folders = getFolders();
+  if (!folders.length) { showCreateFolderModal(Array.from(bulkSelected)); return; }
+  const modal = createModal('Add selected chats to folder');
+  const body = modal.querySelector('.modal-body');
+  folders.forEach(folder => {
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn-full btn-blue'; btn.style.marginBottom = '8px'; btn.textContent = folder.name;
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const updated = getFolders().map(f => f.id === folder.id ? {...f, chatIds: Array.from(new Set([...(f.chatIds || []), ...bulkSelected]))} : f);
+      try { await db.collection('users').doc(currentUser.uid).update({folders:updated}); currentUserData.folders = updated; closeModal(); bulkSelecting = false; bulkSelected.clear(); refreshBulkList(); showToast('Chats added to folder'); }
+      catch(err) { btn.disabled = false; showToast('Failed: ' + friendlyError(err)); }
+    }); body.appendChild(btn);
+  });
+});
+['chats-list','archived-list'].forEach(id => document.getElementById(id).addEventListener('click', e => {
+  if (!bulkSelecting) return;
+  const row = e.target.closest('.user-row[data-chat-id]'); if (!row) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const chatId = row.dataset.chatId; bulkSelected.has(chatId) ? bulkSelected.delete(chatId) : bulkSelected.add(chatId); refreshBulkList();
+}, true));
 let lastRenderedDraftSig = null;
 let draftListRefreshTimer = null;
 // True while an open chat room owns the composer: the room you are writing
@@ -17531,13 +17649,15 @@ function scheduleDraftListRefresh() {
    next chat that gets opened. */
 function stashActiveDraft() {
   closeMentionPopup(); // leaving the chat closes its @ popup
-  if (!activeChatId || isSavedMessagesView || isAvenixView || !messageInput) return;
+  if (!messageInput || isAvenixView) return;
+  if (isSavedMessagesView && currentUser) { setMsgDraft('saved:' + currentUser.uid, messageInput.value); return; }
+  if (!activeChatId) return;
   setMsgDraft(activeChatId, messageInput.value);
 }
 /* Load the active chat's draft back into the composer (empty when none). */
 function restoreDraftForActiveChat() {
   if (!messageInput) return;
-  const draft = (activeChatId && !isSavedMessagesView && !isAvenixView) ? getMsgDraft(activeChatId) : '';
+  const draft = isSavedMessagesView && currentUser ? getMsgDraft('saved:' + currentUser.uid) : (activeChatId && !isAvenixView ? getMsgDraft(activeChatId) : '');
   if (messageInput.value === draft) {
     if (typeof syncMessageComposer === 'function') syncMessageComposer();
     return;
@@ -17648,7 +17768,7 @@ function listenToChatsList() {
         if (reqDeclined) row.classList.add('is-declined');
         row.dataset.chatId = chatId;
         if (chatId === activeChatId && !chatRowOutlineDismissed) row.classList.add('active');
-        addRowContextMenu(row, chatId, item.type, item);
+        if (!bulkSelecting) addRowContextMenu(row, chatId, item.type, item);
         row.addEventListener('click', () => openChatWith(partner));
       } else {
         const { chatId, group } = item;
@@ -17660,8 +17780,12 @@ function listenToChatsList() {
         row = buildUserRow({username: group.name, photoURL: group.photoURL, verified: group.verified, isChannel: group.isChannel}, subText, false, formatListTime(group.lastMessageAt), true, label, unread, pinned, isChatLocked(chatId), !!draftPreview);
         row.dataset.chatId = chatId;
         if (chatId === activeChatId && !chatRowOutlineDismissed) row.classList.add('active');
-        addRowContextMenu(row, chatId, item.type === 'channel' ? 'group' : item.type, item);
+        if (!bulkSelecting) addRowContextMenu(row, chatId, item.type === 'channel' ? 'group' : item.type, item);
         row.addEventListener('click', () => openGroupChat(chatId, group));
+      }
+      if (bulkSelecting) {
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'bulk-check'; cb.tabIndex = -1; cb.checked = bulkSelected.has(item.chatId); cb.setAttribute('aria-label', 'Select chat');
+        row.prepend(cb); row.classList.toggle('bulk-picked', cb.checked);
       }
       container.appendChild(row);
     }
@@ -17737,6 +17861,11 @@ function renderFolderTabs() {
     bar.appendChild(tab);
   });
 
+  const editingFolder = getFolders().find(f => f.id === activeFolder);
+  if (editingFolder) {
+    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'folder-tab'; edit.textContent = 'Edit folder'; edit.setAttribute('aria-label', 'Edit folder ' + editingFolder.name);
+    edit.addEventListener('click', () => showCreateFolderModal(null, editingFolder)); bar.appendChild(edit);
+  }
   const addBtn = document.createElement('button');
   addBtn.type = 'button';
   addBtn.className = 'folder-tab-add';
@@ -17747,6 +17876,7 @@ function renderFolderTabs() {
 }
 
 function renderActiveFolderUI() {
+  if (typeof chatListRenderFn === 'function') { chatListRenderFn(); return; }
   document.querySelectorAll('.folder-tab').forEach(t => t.classList.remove('active'));
   // Re-render list with current cached items
   const archivedList = document.getElementById('archived-list');
@@ -17792,8 +17922,8 @@ function renderActiveFolderUI() {
   });
 }
 
-function showCreateFolderModal() {
-  const modal = createModal('New Folder');
+function showCreateFolderModal(preselected, editingFolder) {
+  const modal = createModal(editingFolder ? 'Edit Folder' : 'New Folder');
   const body = modal.querySelector('.modal-body');
   const footer = modal.querySelector('.modal-footer');
 
@@ -17805,6 +17935,7 @@ function showCreateFolderModal() {
   const nameInp = document.createElement('input');
   nameInp.className = 'modal-input';
   nameInp.placeholder = 'e.g. Work, Friends, Updates…';
+  nameInp.value = editingFolder ? editingFolder.name : '';
   body.appendChild(nameInp);
 
   const pickLabel = document.createElement('span');
@@ -17817,7 +17948,7 @@ function showCreateFolderModal() {
   pickList.style.cssText = 'max-height:260px;overflow-y:auto;';
   body.appendChild(pickList);
 
-  const selectedIds = new Set();
+  const selectedIds = new Set(editingFolder ? (editingFolder.chatIds || []) : (preselected || []));
 
   if (!latestChatItems.length) {
     pickList.innerHTML = '<div class="empty-state" style="padding:14px 0;"><p>No chats yet to add.</p></div>';
@@ -17828,6 +17959,7 @@ function showCreateFolderModal() {
     row.className = 'folder-pick-row';
     const cb = document.createElement('input');
     cb.type = 'checkbox';
+    cb.checked = selectedIds.has(item.chatId);
     cb.addEventListener('change', () => { cb.checked ? selectedIds.add(item.chatId) : selectedIds.delete(item.chatId); });
     row.appendChild(cb);
     const av = document.createElement('div');
@@ -17850,20 +17982,20 @@ function showCreateFolderModal() {
 
   const createBtn = document.createElement('button');
   createBtn.className = 'btn-full btn-blue';
-  createBtn.textContent = 'Create Folder';
+  createBtn.textContent = editingFolder ? 'Save changes' : 'Create Folder';
   footer.appendChild(createBtn);
 
   createBtn.addEventListener('click', async () => {
     const name = nameInp.value.trim();
     if (!name) { alert('Enter a folder name'); return; }
-    const folder = { id: 'f_' + Date.now(), name, chatIds: Array.from(selectedIds) };
-    const folders = getFolders().concat([folder]);
+    const folder = { ...(editingFolder || {}), id: editingFolder ? editingFolder.id : 'f_' + Date.now(), name, chatIds: Array.from(selectedIds) };
+    const folders = editingFolder ? getFolders().map(f => f.id === folder.id ? folder : f) : getFolders().concat([folder]);
     try {
       await db.collection('users').doc(currentUser.uid).update({ folders });
       currentUserData.folders = folders;
       closeModal();
-      renderFolderTabs();
-      showToast('Folder created');
+      bulkSelecting = false; bulkSelected.clear(); refreshBulkList();
+      showToast(editingFolder ? 'Folder updated' : 'Folder created');
     } catch(err) { alert('Failed to create folder: ' + friendlyError(err)); }
   });
 }
@@ -17969,6 +18101,7 @@ function updateMessageRequestUI(d) {
 }
 
 async function openChatWith(partnerData) {
+  messageForm.classList.remove('saved-composer');
   stashActiveDraft(); // keep the outgoing text with the chat we are leaving
   chatRowOutlineDismissed = false;
   if (!partnerData.uid || partnerData.uid === currentUser.uid) return;
@@ -18023,7 +18156,7 @@ async function openChatWith(partnerData) {
     await chatRef.set({
       participants: [currentUser.uid, partnerData.uid],
       createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
-      lastMessage: '', lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
+      lastMessageSilent: false, lastMessage: '', lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
     });
   }
 
@@ -18106,6 +18239,7 @@ async function openChatWith(partnerData) {
 
 /* ===== OPEN GROUP CHAT ===== */
 async function openGroupChat(groupId, groupData) {
+  messageForm.classList.remove('saved-composer');
   stashActiveDraft(); // keep the outgoing text with the chat we are leaving
   chatRowOutlineDismissed = false;
   // Never drop a non-member inside the chat — show the join preview instead.
@@ -18532,6 +18666,7 @@ function listenToMessages(chatId, isGroup) {
         if (justRenderedBubble) {
           currentChatMessages.push({
             id: doc.id,
+            date: (msg.createdAt && msg.createdAt.toDate ? msg.createdAt.toDate() : null),
             text: getMessageSearchText(msg),
             hashtags: getMessageHashtags(msg),
             category: msg.category || 'general',
@@ -18591,7 +18726,9 @@ function openSavedMessagesView() {
   updateMessageRequestUI(null);
   const lockBar0 = document.getElementById('channel-locked-bar');
   if (lockBar0) lockBar0.style.display = 'none';
-  messageForm.style.display = 'none';
+  messageForm.style.display = 'flex';
+  messageForm.classList.add('saved-composer');
+  restoreDraftForActiveChat();
   if (composeMetaBar) composeMetaBar.classList.add('hidden');
 
   document.querySelectorAll('.user-row, .quick-pill').forEach(r => r.classList.remove('active'));
@@ -18616,7 +18753,7 @@ function openSavedMessagesView() {
         savedMessagesPreview.textContent = 'Your bookmarked messages';
         const empty = document.createElement('div');
         empty.style.cssText = 'margin:auto;text-align:center;color:var(--text-muted);font-size:13px;padding:40px;';
-        empty.textContent = 'No saved messages yet. Tap the bookmark icon on any message to save it here.';
+        empty.textContent = 'Write a note here, or bookmark a message from any chat.';
         messagesEl.appendChild(empty);
         return;
       }
@@ -18631,6 +18768,7 @@ function openSavedMessagesView() {
         if (justRenderedBubble) {
           currentChatMessages.push({
             id: doc.id,
+            date: (msg.savedAt && msg.savedAt.toDate ? msg.savedAt.toDate() : null),
             text: getMessageSearchText(renderedMsg),
             hashtags: getMessageHashtags(renderedMsg),
             category: renderedMsg.category || 'general',
@@ -18653,7 +18791,7 @@ async function saveMessageToSaved(msg, msgId, chatId, isGroup) {
       ? (activeChatPartner && activeChatPartner.name) || 'Group'
       : (msg.senderId === currentUser.uid ? 'You' : (activeChatPartner && activeChatPartner.username)) || 'Chat';
     const data = {
-      text: msg.text || '', type: msg.type || 'text',
+      text: msg.text || '', type: msg.type || 'text', media: Array.isArray(msg.media) ? msg.media : null,
       fileName: msg.fileName || null, fileURL: msg.fileURL || null, fileSize: msg.fileSize || null,
       pollQuestion: msg.pollQuestion || null, pollOptions: msg.pollOptions || null, pollVotes: msg.pollVotes || null,
       pollType: msg.pollType || null, pollAnonymous: msg.pollAnonymous !== false,
@@ -19186,15 +19324,15 @@ async function forwardMessageTo(msg, targetItem) {
       await chatRef.set({
         participants: [currentUser.uid, targetItem.partner.uid],
         createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
-        lastMessage: '', lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
+        lastMessageSilent: false, lastMessage: '', lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
       });
     }
   }
 
   const isPoll = msg.type === 'poll';
-  const fwdText = msg.text || (msg.type === 'file' ? 'Attachment: ' + (msg.fileName || 'File') : (isPoll ? ((msg.pollType === 'quiz' ? 'Quiz: ' : 'Poll: ') + (msg.pollQuestion || '')) : ''));
+  const fwdText = spoilerPreview(msg.text) || (msg.type === 'file' ? 'Attachment: ' + (msg.fileName || 'File') : (isPoll ? ((msg.pollType === 'quiz' ? 'Quiz: ' : 'Poll: ') + (msg.pollQuestion || '')) : ''));
   const msgData = {
-    text: isPoll ? '' : (msg.text || ''), type: msg.type || 'text',
+    text: isPoll ? '' : (msg.text || ''), type: msg.type || 'text', media: Array.isArray(msg.media) ? msg.media : null,
     fileName: msg.fileName || null, fileURL: msg.fileURL || null, fileSize: msg.fileSize || null,
     hashtags: msg.hashtags || extractHashtags(fwdText),
     category: msg.category || 'general',
@@ -19218,7 +19356,7 @@ async function forwardMessageTo(msg, targetItem) {
   const ref = db.collection(col).doc(targetId);
   if (targetId === activeChatId) forceScrollNextSnapshot = true;
   await ref.collection('messages').add(msgData);
-  const updateData = { lastMessage: fwdText, lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp() };
+  const updateData = { lastMessageSilent: false, lastMessage: fwdText, lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp() };
   if (!isGroupTarget) {
     updateData[`unreadCounts.${targetItem.partner.uid}`] = supabaseCompat.firestore.FieldValue.increment(1);
   } else {
@@ -19727,6 +19865,7 @@ function renderMessage(msg, msgId, chatId, isGroup) {
   const currentUid = (currentUser && currentUser.uid) || '';
   const isSent = !!(msg.senderId && currentUid && msg.senderId === currentUid);
   row.className = 'message-row ' + (isSent ? 'sent' : 'received');
+  row._messageData = msg;
   // Amber ring on incoming messages that @-mention the current user.
   if (!isSent && msg.text && mentionsCurrentUser(msg.text)) row.classList.add('mentioned-me');
   if (msgId) row.dataset.msgId = msgId;
@@ -19811,7 +19950,16 @@ function renderMessage(msg, msgId, chatId, isGroup) {
   }
 
   // Content based on type
-  if (msg.type === 'file') {
+  if (msg.type === 'album' && Array.isArray(msg.media)) {
+    const grid = document.createElement('div'); grid.className = 'album-grid';
+    msg.media.slice(0,10).forEach(item => {
+      if (!item || !/^https:\/\//i.test(item.url || '')) return;
+      if (item.kind === 'video') { const video = document.createElement('video'); video.src = item.url; video.controls = true; video.preload = 'metadata'; video.addEventListener('click', e => e.stopPropagation()); grid.appendChild(video); }
+      else { const btn = document.createElement('button'); btn.type='button'; btn.setAttribute('aria-label', item.name || 'Open image'); const img=document.createElement('img'); img.src=item.url; img.alt=item.name || 'Image'; img.loading='lazy'; btn.appendChild(img); btn.addEventListener('click', e => { e.stopPropagation(); openSafeExternalUrl(item.url); }); grid.appendChild(btn); }
+    });
+    bubble.appendChild(grid);
+    if (msg.text) { const caption = document.createElement('div'); caption.className='message-text'; appendMessageText(caption,msg.text); bubble.appendChild(caption); }
+  } else if (msg.type === 'file') {
     const fn = (msg.fileName || '').toLowerCase();
     const isImage = fn.endsWith('.jpg') || fn.endsWith('.jpeg') || fn.endsWith('.png') || fn.endsWith('.gif') || fn.endsWith('.webp') || fn.endsWith('.bmp') || fn.endsWith('.svg');
     const isVideo = fn.endsWith('.mp4') || fn.endsWith('.webm') || fn.endsWith('.mov') || fn.endsWith('.avi') || fn.endsWith('.mkv') || fn.endsWith('.ogg');
@@ -20013,7 +20161,7 @@ function renderMessage(msg, msgId, chatId, isGroup) {
     textNode.className = 'message-text';
     appendMessageText(textNode, msg.text || '');
     bubble.appendChild(textNode);
-    renderLinkPreviewForMessage(msg, bubble);
+    if (!/\|\|[\s\S]+?\|\|/.test(msg.text || '')) renderLinkPreviewForMessage(msg, bubble);
   }
 
   bubbleWrap.appendChild(bubble);
@@ -20887,10 +21035,10 @@ async function refreshLastMessage(chatId, isGroup) {
     const ref = db.collection(col).doc(chatId);
     const snap = await ref.collection('messages').orderBy('createdAt','desc').limit(1).get();
     if (snap.empty) {
-      await ref.update({ lastMessage: '', lastMessageAt: supabaseCompat.firestore.FieldValue.delete() });
+      await ref.update({ lastMessageSilent: false, lastMessage: '', lastMessageAt: supabaseCompat.firestore.FieldValue.delete() });
     } else {
       const last = snap.docs[0].data();
-      await ref.update({ lastMessage: getChatMessagePreview(last), lastMessageAt: last.createdAt || supabaseCompat.firestore.FieldValue.serverTimestamp() });
+      await ref.update({ lastMessageSilent: false, lastMessage: getChatMessagePreview(last), lastMessageAt: last.createdAt || supabaseCompat.firestore.FieldValue.serverTimestamp() });
     }
   } catch(err) { console.error('refreshLastMessage error:', err); }
 }
@@ -21164,7 +21312,8 @@ async function openMentionedProfile(username) {
 
 messageInput.addEventListener('input', () => {
   syncMessageComposer();
-  if (activeChatId && !isSavedMessagesView && !isAvenixView) setMsgDraft(activeChatId, messageInput.value);
+  if (isSavedMessagesView && currentUser) setMsgDraft('saved:' + currentUser.uid, messageInput.value);
+  else if (activeChatId && !isAvenixView) setMsgDraft(activeChatId, messageInput.value);
   updateMentionPopup();
   if (!activeChatId || isSavedMessagesView) return;
   if (!isTypingFlag) { isTypingFlag = true; setTypingState(true); }
@@ -21209,15 +21358,37 @@ messageInput.addEventListener('keydown', event => {
   else messageForm.querySelector('.btn-send').click();
 });
 
+let nextTextSilent = false;
+const silentCompose = document.getElementById('silent-compose');
+silentCompose.addEventListener('click', () => { nextTextSilent = !nextTextSilent; silentCompose.classList.toggle('active',nextTextSilent); silentCompose.setAttribute('aria-pressed',String(nextTextSilent)); showToast(nextTextSilent ? 'Next text: no notification' : 'Normal notifications'); });
+document.getElementById('spoiler-compose').addEventListener('mousedown', e => e.preventDefault());
+document.getElementById('spoiler-compose').addEventListener('click', () => {
+  const a=messageInput.selectionStart, b=messageInput.selectionEnd; if (a===b) { showToast('Select text first'); messageInput.focus(); return; }
+  const v=messageInput.value; messageInput.value=v.slice(0,a)+'||'+v.slice(a,b)+'||'+v.slice(b); messageInput.focus(); messageInput.setSelectionRange(a+2,b+2); messageInput.dispatchEvent(new Event('input',{bubbles:true}));
+});
 messageForm.addEventListener('submit', async e => {
   e.preventDefault();
   const text = messageInput.value.trim();
+  if (isSavedMessagesView) {
+    if (!text || !currentUser) return;
+    const user = currentUser; const original = messageInput.value;
+    messageInput.value = ''; setMsgDraft('saved:' + user.uid, ''); syncMessageComposer();
+    try {
+      await db.collection('users').doc(user.uid).collection('savedMessages').add({text, type:'text', senderId:user.uid, senderUsername:(currentUserData && currentUserData.username) || '', savedSourceName:'You', hashtags:extractHashtags(text), category:'general', savedAt:supabaseCompat.firestore.FieldValue.serverTimestamp()});
+    } catch(err) {
+      if (isSavedMessagesView && currentUser && currentUser.uid === user.uid && !messageInput.value) { messageInput.value = original; setMsgDraft('saved:' + user.uid, original); syncMessageComposer(); }
+      else setMsgDraft('saved:' + user.uid, original);
+      showToast('Failed to save: ' + friendlyError(err));
+    }
+    return;
+  }
   if (!text || !activeChatId) return;
   if (!activeChatIsGroup && isBlockedEitherWay(activeChatPartner)) { showToast('You cannot message this user'); return; }
   if (activeChatIsChannel && !canPostInActiveChat()) {
     showToast('Only admins and publishers can post in this channel');
     return;
   }
+  const sendSilently = nextTextSilent; nextTextSilent = false; silentCompose.classList.remove('active'); silentCompose.setAttribute('aria-pressed','false');
   messageInput.value = '';
   setMsgDraft(activeChatId, '');
   closeMentionPopup();
@@ -21231,8 +21402,8 @@ messageForm.addEventListener('submit', async e => {
     senderUsername: currentUserData.username,
     senderVerifiedGold: !!(currentUserData && currentUserData.verifiedGold),
     createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
-    type: 'text',
-    hashtags: extractHashtags(text),
+    type: 'text', silent: sendSilently,
+    hashtags: extractHashtags(spoilerPreview(text)),
     category: activeMessageCategory
   };
   if (activeSelfDestructSeconds > 0) {
@@ -21258,7 +21429,7 @@ messageForm.addEventListener('submit', async e => {
     }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
-    const updateData = { lastMessage: text, lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp() };
+    const updateData = { lastMessageSilent: sendSilently, lastMessage: spoilerPreview(text), lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp() };
     // Increment unread for recipients
     if (!activeChatIsGroup) {
       // Private chat: increment partner's unread
@@ -21278,11 +21449,11 @@ messageForm.addEventListener('submit', async e => {
       const pushUids = activeChatIsGroup
         ? ((activeChatPartner && activeChatPartner.members) || []).filter(function (u) { return u !== currentUser.uid; })
         : ((activeChatPartner && activeChatPartner.uid) ? [activeChatPartner.uid] : []);
-      if (pushUids.length) {
+      if (pushUids.length && !sendSilently) {
         const pushTitle = activeChatIsGroup
           ? ((activeChatPartner && activeChatPartner.name) || 'Group')
           : ((currentUserData && currentUserData.username) || 'New message');
-        firePushToRecipients(pushUids, pushTitle, text, activeChatId, activeChatIsGroup ? 'group' : 'private');
+        firePushToRecipients(pushUids, pushTitle, spoilerPreview(text), activeChatId, activeChatIsGroup ? 'group' : 'private');
       }
     } catch (_) {}
   } catch(err) { alert('Failed to send: ' + friendlyError(err)); }
@@ -21292,6 +21463,7 @@ messageForm.addEventListener('submit', async e => {
 function closeChatSearch() {
   chatSearchBar.classList.add('hidden');
   chatSearchInput.value = '';
+  document.getElementById('chat-search-date').value = '';
   chatSearchCount.textContent = '';
   currentChatMessages.forEach(m => m.el.classList.remove('search-match', 'search-match-active'));
   chatSearchMatches = [];
@@ -21302,7 +21474,8 @@ function runChatSearch() {
   const rawTerm = chatSearchInput.value.trim();
   const term = rawTerm.toLowerCase();
   currentChatMessages.forEach(m => m.el.classList.remove('search-match', 'search-match-active'));
-  if (!term) { chatSearchMatches = []; chatSearchActiveIdx = -1; chatSearchCount.textContent = ''; return; }
+  const date = document.getElementById('chat-search-date').value;
+  if (!term && !date) { chatSearchMatches = []; chatSearchActiveIdx = -1; chatSearchCount.textContent = ''; return; }
 
   if (term.startsWith('#')) {
     const tag = term.replace(/^#/, '');
@@ -21314,8 +21487,9 @@ function runChatSearch() {
     const categoryId = resolveCategoryId(term);
     chatSearchMatches = currentChatMessages.filter(m => (m.category || 'general') === categoryId);
   } else {
-    chatSearchMatches = currentChatMessages.filter(m => m.text && m.text.toLowerCase().includes(term));
+    chatSearchMatches = term ? currentChatMessages.filter(m => m.text && m.text.toLowerCase().includes(term)) : currentChatMessages.slice();
   }
+  if (date) chatSearchMatches = chatSearchMatches.filter(m => { if (!m.date || isNaN(m.date)) return false; const d=m.date; return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-') === date; });
 
   chatSearchMatches.forEach(m => m.el.classList.add('search-match'));
   if (chatSearchMatches.length) {
@@ -21342,6 +21516,7 @@ chatSearchToggleBtn.addEventListener('click', () => {
   else { chatSearchBar.classList.remove('hidden'); chatSearchInput.focus(); }
 });
 chatSearchCloseBtn.addEventListener('click', closeChatSearch);
+document.getElementById('chat-search-date').addEventListener('change', runChatSearch);
 
 /* ===== CHAT HEADER OPTIONS MENU (Three Dots) ===== */
 const chatMenuBtn = document.getElementById('chat-menu-btn');
@@ -21561,7 +21736,7 @@ async function clearActiveChatHistory() {
 
     // Clear last message
     await ref.update({
-      lastMessage: '🗑️ Chat history cleared',
+      lastMessageSilent: false, lastMessage: '🗑️ Chat history cleared',
       lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
     });
 
@@ -21818,6 +21993,7 @@ function buildAttachMenu() {
     icon: 'file', title: 'File', sub: 'Send a document or any file up to 10 MB',
     action: () => { fileInput.click(); attachMenu.classList.add('hidden'); }
   });
+  buildAttachMenuItem({ icon: 'file', title: 'Photo / video album', sub: 'Send up to 10 images or videos together', action: () => { attachMenu.classList.add('hidden'); document.getElementById('album-input').click(); } });
   buildAttachMenuItem({
     icon: 'poll', title: 'Poll or Quiz', sub: 'Anonymous, multi-answer, timed or quiz mode',
     action: () => { attachMenu.classList.add('hidden'); buildPollCreator(); pollPanel.classList.remove('hidden'); }
@@ -21859,6 +22035,40 @@ attachBtn.addEventListener('click', (e) => {
   }
 });
 attachMenu.addEventListener('click', e => e.stopPropagation());
+
+/* ===== MEDIA ALBUM ===== */
+document.getElementById('album-input').addEventListener('change', function () {
+  const files = Array.from(this.files || []); this.value = '';
+  if (!files.length || !activeChatId || !currentUser) return;
+  if (files.length > 10 || files.some(f => !/^(image|video)\//.test(f.type) || f.size > 10*1024*1024)) { showToast('Choose up to 10 images or videos, each under 10 MB'); return; }
+  if (!canPostInActiveChat() || (!activeChatIsGroup && isBlockedEitherWay(activeChatPartner))) { showToast('You cannot send to this chat'); return; }
+  const chatId=activeChatId, isGroup=activeChatIsGroup, partner=activeChatPartner, user=currentUser, username=(currentUserData && currentUserData.username)||'';
+  const category=activeMessageCategory, destruct=activeSelfDestructSeconds;
+  const modal=createModal('Send album'); const overlay=modal.closest('.modal-overlay'); const body=modal.querySelector('.modal-body'), footer=modal.querySelector('.modal-footer');
+  const info=document.createElement('p'); info.textContent=files.length + ' photos / videos · maximum 10 MB each'; body.appendChild(info);
+  const list=document.createElement('div'); list.style.cssText='max-height:180px;overflow:auto;color:var(--text-secondary);font-size:13px;overflow-wrap:anywhere'; files.forEach(f => { const line=document.createElement('div'); line.textContent=f.name; list.appendChild(line); }); body.appendChild(list);
+  const caption=document.createElement('textarea'); caption.className='modal-input'; caption.placeholder='Caption (optional)'; caption.maxLength=4000; body.appendChild(caption);
+  const send=document.createElement('button'); send.type='button'; send.className='btn-full btn-blue'; send.textContent='Send album'; footer.appendChild(send);
+  send.addEventListener('click', async () => {
+    if (!currentUser || currentUser.uid !== user.uid || activeChatId !== chatId) { showToast('Return to the original chat to send'); return; }
+    send.disabled=true; send.textContent='Uploading…'; let messageWritten=false;
+    try {
+      const ref=db.collection(isGroup ? 'groups':'chats').doc(chatId); let requestPatch=null;
+      if (!isGroup && partner) { const snap=await ref.get(); const act=computeMessageRequestAction(snap.exists ? snap.data() : {},partner,user.uid); if (!act.proceed) throw new Error('Waiting for message request approval'); if (act.setPending) requestPatch={reqState:'pending',reqBy:user.uid,['deletedBy.'+partner.uid]:false,['deletedBy.'+user.uid]:false}; else if (act.markAccepted) requestPatch={reqState:'accepted',['deletedBy.'+user.uid]:false}; }
+      const media=[];
+      for (const file of files) { if (!currentUser || currentUser.uid !== user.uid) throw new Error('Account changed'); const url=await uploadToCloudinary(file,'files/'+chatId); media.push({url,name:file.name,size:file.size,kind:file.type.startsWith('video/')?'video':'image'}); }
+      if (!currentUser || currentUser.uid !== user.uid) throw new Error('Account changed');
+      const text=caption.value.trim(), msg={type:'album',media,text,senderId:user.uid,senderUsername:username,createdAt:supabaseCompat.firestore.FieldValue.serverTimestamp(),category,hashtags:extractHashtags(spoilerPreview(text))};
+      if (destruct>0) { msg.selfDestructSeconds=destruct; msg.expiresAt=supabaseCompat.firestore.Timestamp.fromMillis(Date.now()+destruct*1000); }
+      await ref.collection('messages').add(msg); messageWritten=true;
+      const patch={lastMessageSilent:false,lastMessage:text ? '🖼️ '+spoilerPreview(text) : '🖼️ Album ('+media.length+')',lastMessageAt:supabaseCompat.firestore.FieldValue.serverTimestamp()};
+      if (isGroup) (partner && partner.members || []).forEach(id => { if(id!==user.uid) patch['unreadCounts.'+id]=supabaseCompat.firestore.FieldValue.increment(1); });
+      else if(partner && partner.uid) patch['unreadCounts.'+partner.uid]=supabaseCompat.firestore.FieldValue.increment(1);
+      Object.assign(patch,requestPatch || {}); await ref.update(patch);
+      if (overlay && overlay.isConnected) overlay.remove(); showToast('Album sent');
+    } catch(err) { if (messageWritten) { if (overlay && overlay.isConnected) overlay.remove(); showToast('Album sent, but chat preview could not be updated'); } else { send.disabled=false; send.textContent='Send album'; showToast('Album failed: '+friendlyError(err)); } }
+  });
+});
 
 /* ===== FILE UPLOAD ===== */
 fileInput.addEventListener('change', async () => {
@@ -21925,7 +22135,7 @@ async function doSendFile(file, caption, startTime, endTime) {
     await ref.collection('messages').add(msgData);
     
     const preview = caption ? '📎 ' + caption : 'Attachment: ' + file.name;
-    const fileUpdate = { lastMessage: preview, lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp() };
+    const fileUpdate = { lastMessageSilent: false, lastMessage: preview, lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp() };
     if (!activeChatIsGroup) {
       const pUid = activeChatPartner && activeChatPartner.uid;
       if (pUid) fileUpdate[`unreadCounts.${pUid}`] = supabaseCompat.firestore.FieldValue.increment(1);
@@ -22132,7 +22342,7 @@ async function sendLocation() {
         forceScrollNextSnapshot = true;
         await ref.collection('messages').add(msgData);
         const locUpdate = {
-          lastMessage: '📍 Location shared',
+          lastMessageSilent: false, lastMessage: '📍 Location shared',
           lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
         };
         if (!activeChatIsGroup) {
@@ -22692,7 +22902,7 @@ function buildPollCreator() {
       const ref = db.collection(col).doc(activeChatId);
       await ref.collection('messages').add(data);
       await ref.update({
-        lastMessage: (isQuiz ? 'Quiz: ' : 'Poll: ') + question,
+        lastMessageSilent: false, lastMessage: (isQuiz ? 'Quiz: ' : 'Poll: ') + question,
         lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
       });
       pollPanel.classList.add('hidden');
@@ -22864,7 +23074,7 @@ function showCreateGroupModal() {
         adminRoles: { [currentUser.uid]: 'owner' },
         createdBy: currentUser.uid,
         createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
-        lastMessage: '',
+        lastMessageSilent: false, lastMessage: '',
         lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
         photoURL,
         inviteCode: generateInviteCode()
@@ -23025,7 +23235,7 @@ function showCreateChannelModal() {
         isChannel: true,
         createdBy: currentUser.uid,
         createdAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
-        lastMessage: '',
+        lastMessageSilent: false, lastMessage: '',
         lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
         photoURL,
         inviteCode: generateInviteCode()
@@ -25356,6 +25566,56 @@ function popupIcon(name, size = 16) {
   return icons[name] || '';
 }
 
+/* Local reminders are checked while this page is running and on return. */
+function reminderKey() { return 'avenixMessageReminders:' + (currentUser && currentUser.uid || ''); }
+function readReminders() { try { const a = JSON.parse(localStorage.getItem(reminderKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
+function writeReminders(items) { try { localStorage.setItem(reminderKey(), JSON.stringify(items)); return true; } catch (_) { showToast('Could not store reminder on this device'); return false; } }
+function reminderSnippet(msg) { return String((msg && (msg.text || msg.fileName || msg.pollQuestion)) || 'Message').replace(/\s+/g, ' ').slice(0,240); }
+function showSetReminder(ctx) {
+  if (!currentUser) return;
+  const modal = createModal('Remind me'); const body = modal.querySelector('.modal-body'); const footer = modal.querySelector('.modal-footer');
+  const preview = document.createElement('p'); preview.textContent = reminderSnippet(ctx.msg); preview.style.cssText = 'margin:0 0 12px;color:var(--text-secondary);overflow-wrap:anywhere'; body.appendChild(preview);
+  const label = document.createElement('label'); label.textContent = 'Date and time'; label.className = 'modal-label'; body.appendChild(label);
+  const input = document.createElement('input'); input.type = 'datetime-local'; input.className = 'modal-input'; input.required = true; label.appendChild(input);
+  const d = new Date(Date.now()+3600000); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); input.value = d.toISOString().slice(0,16);
+  const hint = document.createElement('p'); hint.textContent = 'Stored on this device. Reminders appear while the app is open, or when you return; they cannot alert while the app is closed.'; hint.style.cssText='font-size:12px;color:var(--text-muted);line-height:1.5;margin-top:10px'; body.appendChild(hint);
+  const save = document.createElement('button'); save.type='button'; save.className='btn-full btn-blue'; save.textContent='Set reminder'; footer.appendChild(save);
+  save.addEventListener('click', () => {
+    const when = new Date(input.value).getTime(); if (!Number.isFinite(when) || when <= Date.now()) { showToast('Choose a future date and time'); return; }
+    const items = readReminders(); items.push({id: Date.now().toString(36) + Math.random().toString(36).slice(2), dueAt:when, text:reminderSnippet(ctx.msg), chatId:ctx.chatId || null, msgId:ctx.msgId, saved:!!ctx.isSavedMessagesView, isGroup:!!ctx.isGroup, delivered:false});
+    if (writeReminders(items)) { closeModal(); showToast('Reminder set'); }
+  });
+}
+function showReminderList() {
+  if (!currentUser) return;
+  const modal = createModal('Reminders'); const body = modal.querySelector('.modal-body');
+  const info = document.createElement('p'); info.textContent='Stored on this device. Alerts are checked while the app is open and when you return.'; info.style.cssText='color:var(--text-muted);font-size:12px;line-height:1.5;margin-bottom:12px'; body.appendChild(info);
+  const list = document.createElement('div'); body.appendChild(list);
+  function render() {
+    list.innerHTML = ''; const items = readReminders().sort((a,b) => a.dueAt-b.dueAt);
+    if (!items.length) { const empty=document.createElement('p'); empty.textContent='No reminders yet. Open a message menu and choose Remind me.'; list.appendChild(empty); }
+    items.forEach(item => {
+      const row=document.createElement('div'); row.style.cssText='padding:10px 0;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center';
+      const content=document.createElement('div'); content.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere';
+      const text=document.createElement('div'); text.textContent=item.text; content.appendChild(text);
+      const date=document.createElement('small'); date.style.color='var(--text-muted)'; date.textContent=new Date(item.dueAt).toLocaleString() + (item.delivered ? ' · Due' : ' · Scheduled'); content.appendChild(date); row.appendChild(content);
+      const remove=document.createElement('button'); remove.type='button'; remove.className='folder-tab'; remove.textContent='Remove'; remove.addEventListener('click', () => { if (writeReminders(readReminders().filter(r => r.id !== item.id))) render(); }); row.appendChild(remove); list.appendChild(row);
+    });
+  }
+  render();
+}
+function checkMessageReminders() {
+  if (!currentUser) return;
+  const items = readReminders(), due = items.filter(r => !r.delivered && r.dueAt <= Date.now()); if (!due.length) return;
+  due.forEach(r => { r.delivered = true; }); if (!writeReminders(items)) return;
+  showToast(due.length === 1 ? 'Reminder: ' + due[0].text : due.length + ' message reminders are due. Open Reminders.');
+  if (document.visibilityState !== 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try { new Notification('Message reminder', {body: due.length === 1 ? due[0].text : due.length + ' reminders are due', tag:'avenix-reminder'}); } catch (_) {}
+  }
+}
+setInterval(checkMessageReminders, 15000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkMessageReminders(); });
+
 function buildPopupFullMenu(ctx) {
   const fullWrap = document.createElement('div');
   fullWrap.className = 'msg-action-popup-full';
@@ -25411,6 +25671,8 @@ function buildPopupFullMenu(ctx) {
     const cat = getMessageCategory(ctx.msg.category || 'general');
     addItem({ icon: popupIcon('category'), label: 'Category: ' + cat.label, action: () => showCategoryPicker({ mode: 'message', msgId: ctx.msgId, chatId: ctx.chatId, isGroup: ctx.isGroup, currentCategory: ctx.msg.category || 'general' }) });
   }
+
+  if (ctx.msgId) addItem({ icon: popupIcon('pin'), label: 'Remind me', action: () => showSetReminder(ctx) });
 
   if (ctx.msgId) {
     if (isSavedView && typeof removeSavedMessage === 'function') {
@@ -25636,7 +25898,7 @@ function bindMessageRowInteractions() {
       pollType: row.dataset.msgPollType || 'regular',
       reactions: {}
     };
-    showMessageActionPopup(row, msg, msgId, chatId, isGroup);
+    showMessageActionPopup(row, row._messageData || msg, msgId, chatId, isGroup);
   };
 
   messagesEl.addEventListener('pointerdown', (e) => {
@@ -26438,7 +26700,7 @@ async function uploadAndSendVoice(audioBlob, duration) {
     await ref.collection('messages').add(msgData);
 
     const updateData = {
-      lastMessage: '🎤 Voice message',
+      lastMessageSilent: false, lastMessage: '🎤 Voice message',
       lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
     };
     if (!activeChatIsGroup) {
@@ -26867,7 +27129,7 @@ async function sendGif(gifData) {
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
     const updateData = {
-      lastMessage: '🎞️ GIF',
+      lastMessageSilent: false, lastMessage: '🎞️ GIF',
       lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
     };
     if (!activeChatIsGroup) {
@@ -27169,7 +27431,7 @@ async function processScheduledMessages() {
         const parentSnap = await ref.get();
         const parent = parentSnap.exists ? parentSnap.data() : {};
         const updateData = {
-          lastMessage: data.text,
+          lastMessageSilent: false, lastMessage: data.text,
           lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp()
         };
         if (data.isGroup) {
@@ -28015,7 +28277,7 @@ async function sendArticleMessage() {
     }
     forceScrollNextSnapshot = true;
     await ref.collection('messages').add(msgData);
-    const updateData = { lastMessage:'📝 Article: ' + title, lastMessageAt:supabaseCompat.firestore.FieldValue.serverTimestamp() };
+    const updateData = { lastMessageSilent: false, lastMessage:'📝 Article: ' + title, lastMessageAt:supabaseCompat.firestore.FieldValue.serverTimestamp() };
     if (!activeChatIsGroup) { const uid=activeChatPartner && activeChatPartner.uid; if (uid) updateData['unreadCounts.'+uid]=supabaseCompat.firestore.FieldValue.increment(1); }
     else (activeChatPartner && activeChatPartner.members || []).forEach(uid => { if (uid !== currentUser.uid) updateData['unreadCounts.'+uid]=supabaseCompat.firestore.FieldValue.increment(1); });
     if (requestPatch) Object.assign(updateData, requestPatch);
@@ -30852,7 +31114,7 @@ async function maybeSendVacationReply(chatId, chatData, msg) {
     };
     await db.collection('chats').doc(chatId).collection('messages').add(msgData);
     await db.collection('chats').doc(chatId).update({
-      lastMessage: replyText.slice(0, 400),
+      lastMessageSilent: false, lastMessage: replyText.slice(0, 400),
       lastMessageAt: supabaseCompat.firestore.FieldValue.serverTimestamp(),
       ['unreadCounts.' + msg.senderId]: supabaseCompat.firestore.FieldValue.increment(1)
     });
@@ -31149,7 +31411,7 @@ async function handleUnreadChatNotification(doc, kind) {
   // Vacation auto-replies and the owner spam filter run regardless of this
   // device's notification preferences.
   try { handleIncomingChatSideEffects(kind, doc, data); } catch (_) {}
-  if (unread <= previous || !systemNotificationsEnabled()) return;
+  if (unread <= previous || !systemNotificationsEnabled() || data.lastMessageSilent) return;
   let title = 'Avenix Messenger';
   if (kind === 'private') {
     const partnerUid = (data.participants || []).find(uid => uid !== currentUser.uid);
@@ -31463,5 +31725,5 @@ document.addEventListener('visibilitychange', () => {
   }, 6000);
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687736e5c79eca1',t:'MTc5NzAyMzE2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687736e5c79eca1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687a45cdc09522b',t:'MTc5NzAyNTE2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687a45cdc09522b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6a822f84ef4abf1',t:'MTc5NzM2NTg5Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6a822f84ef4abf1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a669e902ae16779a',t:'MTc5NjcxMzQwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a669e902ae16779a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687736e5c79eca1',t:'MTc5NzAyMzE2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687736e5c79eca1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a687a45cdc09522b',t:'MTc5NzAyNTE2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a687a45cdc09522b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6a822f84ef4abf1',t:'MTc5NzM2NTg5Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6a822f84ef4abf1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6acbaf92f5085d2',t:'MTc5NzQxNDA2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6acbaf92f5085d2',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
